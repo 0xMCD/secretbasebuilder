@@ -2,7 +2,8 @@
  * Canvas gestures via Pointer Events (mouse + touch unified):
  *   drag empty space → pan · drag a placed module → move it · tap → select
  *   tap with a catalog card ARMED → place it there (tap-tap placement)
- *   double-tap a room → glide in to it · wheel / two-finger pinch → zoom
+ *   wheel / trackpad swipe → pan (zoom mode: wheel zooms, double-tap a room
+ *   glides in) · two-finger pinch / trackpad pinch → zoom, always
  */
 import { placementAt } from '../core/grid';
 import { getDef } from '../core/catalog';
@@ -17,6 +18,7 @@ import {
   cancelCameraAnim, getCamera, getGhost, getViewSize, requestRedraw, setGhost, zoomToPlacement,
 } from '../render/renderer';
 import { afterPlace } from './autoConnect';
+import { getZoomMode } from './zoomMode';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
 const DOUBLE_TAP_MS = 320;
@@ -188,7 +190,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       // glides the camera in to it.
       const now = performance.now();
       const placement = movingId ? getState().placements.find((p) => p.id === movingId) : undefined;
-      const isDouble = !!placement && lastTap.id === movingId && now - lastTap.at < DOUBLE_TAP_MS;
+      const isDouble = getZoomMode() && !!placement && lastTap.id === movingId && now - lastTap.at < DOUBLE_TAP_MS;
       lastTap = isDouble ? { at: 0, id: null } : { at: now, id: movingId };
       select(movingId);
       if (placement) {
@@ -214,8 +216,22 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
     cancelCameraAnim();
     const rect = canvas.getBoundingClientRect();
     const { w, h } = getViewSize();
-    const factor = Math.pow(1.0015, -e.deltaY);
-    zoomAt(getCamera(), e.clientX - rect.left, e.clientY - rect.top, factor, w, h);
+    // deltaMode 1 = lines (some mice), 2 = pages
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
+    if (e.ctrlKey || getZoomMode()) {
+      // trackpad pinch arrives as ctrl+wheel: an explicit zoom, always honoured
+      const factor = Math.pow(e.ctrlKey ? 1.01 : 1.0015, -e.deltaY * unit);
+      zoomAt(getCamera(), e.clientX - rect.left, e.clientY - rect.top, factor, w, h);
+    } else {
+      // getting around: wheel scrolls the view, shift+wheel scrolls sideways
+      let dx = e.deltaX * unit;
+      let dy = e.deltaY * unit;
+      if (e.shiftKey && dx === 0) {
+        dx = dy;
+        dy = 0;
+      }
+      panBy(getCamera(), -dx, -dy, w, h);
+    }
     requestRedraw();
   };
 

@@ -63,7 +63,7 @@
     "artCellPxNote": "Each grid cell is authored at 256x256 art pixels (doubled twice from the original 64 — real resolution, not zoom). Final art must be authored at exactly moduleWidth*256 x moduleHeight*256. Rendering scales by camera zoom with image smoothing disabled. The ENVIRONMENT (sky/dirt/structure) is authored in a 64px logical space and upscaled 4x at draw time to keep the cached world canvas memory-friendly — the high-detail budget is spent on module interiors, which is what players zoom into.",
     "camera": {
       "defaultZoom": "one grid cell renders at ~120 CSS px. Modules should feel big, chunky, and detail-forward by default; players zoom out for overview.",
-      "controls": "One-finger / left-drag on empty space pans. Wheel or pinch zooms toward pointer. Zoom clamped to [0.25, 3.0].",
+      "controls": "Getting around is always pan: one-finger / left-drag on empty space, and the mouse wheel or a trackpad two-finger swipe scrolls the view. Pinch (touch or trackpad) and the + / − / fit buttons zoom. A 🔍 zoom-mode toggle (default off) makes the wheel zoom and enables double-tap-to-fly-in. Zoom clamped to [0.25, 3.0].",
       "persistence": "Camera state is session-only, not saved."
     }
   },

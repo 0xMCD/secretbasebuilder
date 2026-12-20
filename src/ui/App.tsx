@@ -15,6 +15,7 @@ import { Sidebar } from './Sidebar';
 import { EnvironmentPicker } from './EnvironmentPicker';
 import { Inspector } from './Inspector';
 import { DigToast } from './DigToast';
+import { AutoDigToggle, ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
 loadAutosave();
@@ -97,7 +98,9 @@ export function App() {
               <div className="hint">Tap a room card, then tap the glowing spot — or drag it in!</div>
             )
           )}
+          <AutoDigToggle />
           <div className="cam-controls">
+            <ZoomModeButton />
             <button className="cam-btn" onClick={() => zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">
               +
             </button>

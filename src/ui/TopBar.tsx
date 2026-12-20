@@ -9,13 +9,10 @@ import { downloadSnapshot } from '../render/snapshot';
 import { ChallengesButton } from './Challenges';
 import { useGameState, useMuted } from './hooks';
 import { setMuted, unlockAudio } from '../audio/sound';
-import { getAutoConnect, onDig, setAutoConnect } from '../input/autoConnect';
 
 export function TopBar() {
   const state = useGameState();
   const muted = useMuted();
-  const [autoDig, setAutoDig] = useState(getAutoConnect);
-  useEffect(() => onDig((e) => e === null && setAutoDig(getAutoConnect())), []);
   const fileRef = useRef<HTMLInputElement>(null);
   // In-app confirm dialog: window.confirm() is silently blocked in sandboxed
   // iframes (e.g. the hosted artifact build), so never rely on it.
@@ -145,16 +142,6 @@ export function TopBar() {
             </button>
             <button className="menu-item" role="menuitem" onClick={menuItem(() => fileRef.current?.click())}>
               ⬆ Load file <small>open a saved base</small>
-            </button>
-            <div className="menu-sep" />
-            <button
-              className="menu-item"
-              role="menuitemcheckbox"
-              aria-checked={autoDig}
-              onClick={() => setAutoConnect(!autoDig)}
-            >
-              🚇 Auto-dig tunnels: <b>{autoDig ? 'On' : 'Off'}</b>{' '}
-              <small>connect new rooms for you</small>
             </button>
             <div className="menu-sep" />
             <button className="menu-item danger" role="menuitem" onClick={menuItem(() => setConfirmingClear(true))}>

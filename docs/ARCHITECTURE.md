@@ -174,9 +174,12 @@ inside the visible rect. `core/` never touches audio.
 ### Input (`input/`)
 
 A single pointer controller on the canvas plus custom drag initiation from
-sidebar cards. Gestures: drag empty space = pan; wheel/pinch = zoom to pointer;
-drag a placed module = move it; tap = select (+ tap reaction); double-tap a
-room = glide in to it. All via Pointer Events + `setPointerCapture`.
+sidebar cards. Gestures: drag empty space / one-finger swipe = pan; mouse
+wheel / trackpad two-finger swipe = pan (shift = sideways); touch pinch and
+trackpad pinch (ctrl+wheel) = zoom to pointer; drag a placed module = move
+it; tap = select (+ tap reaction). ZOOM MODE (`input/zoomMode.ts`, 🔍 in the
+camera stack, per-device, default off) makes the wheel zoom and enables
+double-tap-a-room = glide in. All via Pointer Events + `setPointerCapture`.
 
 Placement has TWO styles and both always work:
 - **Drag** a catalog card (or a recently-used tile) into the base — ghost

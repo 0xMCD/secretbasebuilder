@@ -329,6 +329,11 @@ saves, challenges) stays untouched.
     covered by each piece's inner strip) — one continuous corridor. Rooms
     beside an elevator landing get a call-button plate by the door. Sign
     font gains X.
+- [x] **G4 Controls polish** (playtest feedback) — wheel / trackpad swipe now
+  PANS (getting around is always pan); zoom is explicit: pinch, + / − / ⤢,
+  or the 🔍 zoom-mode toggle (default off; wheel zooms + double-tap glide).
+  Auto-dig moved out of the Base menu to an always-visible on/off switch at
+  the canvas's top-left.
 - [ ] **P4.3 Secret-base secrets** — bookcase-door connector (looks solid
   until a resident walks through), fireman pole, periscope room;
   excavatable dirt treasures that become museum displays; Base-o-pedia

@@ -1193,3 +1193,64 @@ canvas.world {
   border: 1px solid rgba(255, 123, 46, 0.45);
   font-size: 13px;
 }
+
+/* on-canvas switches */
+.canvas-toggle {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(24, 32, 44, 0.92);
+  border: 1px solid #4a5a6e;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  color: #c9d3de;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 14px 7px 8px;
+  min-height: 40px;
+}
+.canvas-toggle b {
+  color: #9aa5b1;
+}
+.canvas-toggle.on {
+  border-color: #38e1ff88;
+  color: #e8eef5;
+}
+.canvas-toggle.on b {
+  color: #7ff0ff;
+}
+.toggle-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #3a4656;
+  transition: background 0.15s;
+  flex: none;
+}
+.canvas-toggle.on .toggle-track {
+  background: #1fa9c4;
+}
+.toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e8eef5;
+  transition: transform 0.15s;
+}
+.canvas-toggle.on .toggle-knob {
+  transform: translateX(14px);
+}
+.cam-btn.active {
+  background: #1f4f5c;
+  border-color: #38e1ff;
+  box-shadow: 0 0 12px rgba(56, 225, 255, 0.35);
+}
