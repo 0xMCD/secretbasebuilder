@@ -6,6 +6,7 @@
 import { ART_CELL, placementRect } from '../core/grid';
 import { getDef, getEnvironment } from '../core/catalog';
 import { getState } from '../core/store';
+import { withCore } from '../core/coreShaft';
 import { drawEnvironmentRegion, LCELL } from './environment';
 import { drawExcavation } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
@@ -26,7 +27,7 @@ export function downloadSnapshot(): void {
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const p of state.placements) {
+  for (const p of withCore(state.placements)) {
     const rect = placementRect(p);
     if (!rect) continue;
     minX = Math.min(minX, rect.x);
@@ -83,7 +84,7 @@ export function downloadSnapshot(): void {
   c.translate(0, BANNER_H);
   c.scale(OUT_CELL / ART_CELL, OUT_CELL / ART_CELL);
   c.translate(-minX * ART_CELL, -minY * ART_CELL);
-  const roomPlacements = state.placements.filter((p) => getDef(p.defId)?.layer !== 'decor');
+  const roomPlacements = withCore(state.placements.filter((p) => getDef(p.defId)?.layer !== 'decor'));
   const decorPlacements = state.placements.filter((p) => getDef(p.defId)?.layer === 'decor');
   drawExcavation(c, roomPlacements);
   drawEntranceShaft(c, roomPlacements);

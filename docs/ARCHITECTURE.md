@@ -102,10 +102,20 @@ under a per-frame budget (`getSpriteBudgeted`, stand-in shell until ready).
 **Elevator cabs (`render/elevators.ts`):** one live cab per shaft (stacked
 elevator segments, `core/grid elevatorShafts`), drawn around the residents
 (`drawCarsBack` → agents → `drawCarsFront`) so riders stand inside it. The
-agent graph merges each shaft into one node keyed by its bottom segment.
+agent graph merges each shaft into one node keyed by its bottom segment
+(the core shaft's is always `__core`, so its car survives the shaft growing).
+
+**Core shaft (`core/coreShaft.ts`):** the base's permanent main elevator,
+DERIVED from the placements (never saved): elevator segments with reserved
+`__core…` ids down `HATCH_COL` from `GROUND_ROW` to the deepest room's floor
+(stopping on any old-save room in that column). Anything that reasons about
+routes uses `withCore(placements)` — routes.ts does it itself; the renderer
+(`roomsWithCore`), photo export and agent graph get it from the renderer.
+Player-facing code (store, selection, saves) never sees it. `canPlace`
+keeps rooms out of `HATCH_COL`.
 
 **Routes & auto-connect (`core/routes.ts`, `input/autoConnect.ts`):**
-`reachableIds`/`strandedIds` (from the anchor room, using `seamPassable`)
+`reachableIds`/`strandedIds` (from the anchor — the core shaft — using `seamPassable`)
 and `planConnection` (cheapest hallway/shaft pieces to join a stranded room,
 verified before returning). `actions.connectRoom` applies a plan as its own
 undo step; the input layer calls it after placements (auto-dig preference in
@@ -142,9 +152,10 @@ soft occlusion shadow and a jagged packed-soil rim (it looks dug in, not
 pasted on); after dark, a warm additive glow leaks from rooms into the soil.
 Soft shapes are blurred once per room size into tiny cached masks.
 
-**Entrance (`render/entrance.ts`):** a ladder shaft from the surface hatch
-(`core/grid: HATCH_COL`) down to `entranceTarget()` — the highest room built
-in that column — drawn live; residents use it to reach a SURFACE node, stroll,
+**Entrance (`render/entrance.ts`):** with the core shaft present the hatch
+opens straight into it (the shaft is a regular elevator sprite + cab). Only
+in old saves with a room within 2 rows of the surface in `HATCH_COL` does the
+legacy ladder shaft from the hatch down to `entranceTarget()` draw, live; residents use it to reach a SURFACE node, stroll,
 and pop into the structure's front door (doors are recorded with the env).
 
 Draw order: sky → parallax scenery → environment (coarse + sharp tiles) →

@@ -8,6 +8,7 @@
  * so riders stand INSIDE the cab, behind its glass doors.
  */
 import { ART_CELL, elevatorShafts, type Shaft } from '../core/grid';
+import { CORE_PREFIX, isCoreId } from '../core/coreShaft';
 import { getTheme } from '../core/catalog';
 import type { Placement, ThemePalette } from '../core/types';
 
@@ -55,8 +56,10 @@ export function syncElevators(placements: Placement[]): void {
   cars = new Map();
   byPlacement = new Map();
   for (const shaft of shafts) {
-    const key = shaft.ids[shaft.ids.length - 1]; // bottom segment names the shaft
-    const bottomSeg = placements.find((p) => p.id === key);
+    // the bottom segment names a shaft — except the core shaft, whose bottom
+    // changes as it grows: its car keeps one name so it never resets
+    const key = isCoreId(shaft.ids[0]) ? CORE_PREFIX : shaft.ids[shaft.ids.length - 1];
+    const bottomSeg = placements.find((p) => p.id === shaft.ids[shaft.ids.length - 1]);
     const pal = getTheme(bottomSeg?.theme ?? 'tech')!.palette;
     const minY = feetY(shaft.top + 1);
     const maxY = feetY(shaft.bottom);
@@ -78,6 +81,7 @@ export function syncElevators(placements: Placement[]): void {
       hold: 0,
     });
     for (const id of shaft.ids) byPlacement.set(id, key);
+    byPlacement.set(key, key); // the merged node's own name resolves too
   }
 }
 

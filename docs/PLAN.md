@@ -334,6 +334,21 @@ saves, challenges) stays untouched.
   or the 🔍 zoom-mode toggle (default off; wheel zooms + double-tap glide).
   Auto-dig moved out of the Base menu to an always-visible on/off switch at
   the canvas's top-left.
+- [x] **G5 Central shaft** — the entrance under the surface hatch is now
+  the base's permanent MAIN ELEVATOR (`core/coreShaft.ts`, tested): derived
+  from the placements (never saved, never placed or deleted), it runs down
+  `HATCH_COL` from the surface to the floor of the deepest room, growing and
+  shrinking automatically (3/2-row elevator segments with reserved `__core…`
+  ids, first room's theme). `withCore()` adds it wherever routes are
+  reasoned about — reachability/auto-dig (it's the anchor; the planner never
+  digs through its column), the "connected" challenge, residents (ride the
+  car down from the house; the car keeps one name as the shaft grows), the
+  renderer and photo export — so every room beside it gets a landing door +
+  call panel and auto-dig only needs a short hallway to it. `canPlace`
+  rejects rooms over `HATCH_COL` (ghost shows red). Old saves with a room in
+  that column: the shaft stops on top of it (or, within 2 rows of the
+  surface, the old entrance ladder stays). The "drop a room here" target sits
+  beside the shaft. No save change.
 - [ ] **P4.3 Secret-base secrets** — bookcase-door connector (looks solid
   until a resident walks through), fireman pole, periscope room;
   excavatable dirt treasures that become museum displays; Base-o-pedia

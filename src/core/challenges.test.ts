@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkCondition, checkChallenge, CHALLENGES, satisfiedChallenges } from './challenges';
+import { HATCH_COL } from './grid';
 import type { Placement } from './types';
 
 const p = (id: string, defId: string, x: number, y: number, theme = 'cozy'): Placement => ({
@@ -49,21 +50,31 @@ describe('challenge conditions', () => {
     expect(checkCondition({ type: 'maxRooms', count: 2 }, base)).toBe(false);
   });
 
-  it('connected follows the solid-floors rule: stacked rooms need a vertical connector', () => {
-    // Two rooms side by side: connected via doorway seam.
+  it('connected follows the solid-floors rule, reached from the core shaft', () => {
+    const C = HATCH_COL + 1; // right beside the core shaft
+    // Two rooms side by side, the first on a shaft landing: connected via doorways.
+    expect(
+      checkCondition({ type: 'connected' }, [p('a', 'bedroom_2x1', C, 8), p('b', 'kitchen_2x1', C + 2, 8)]),
+    ).toBe(true);
+    // The same pair far from the shaft: nobody can get in.
     expect(
       checkCondition({ type: 'connected' }, [p('a', 'bedroom_2x1', 0, 8), p('b', 'kitchen_2x1', 2, 8)]),
-    ).toBe(true);
-    // Two rooms stacked with NO connector: solid floor between them → NOT connected.
-    expect(
-      checkCondition({ type: 'connected' }, [p('a', 'bedroom_2x1', 0, 8), p('b', 'kitchen_2x1', 0, 9)]),
     ).toBe(false);
-    // Same stack tied together by a ladder touching both floors.
+    // Stacked with no connector but both beside the shaft: floors are solid,
+    // yet each opens sideways onto a shaft landing.
+    expect(
+      checkCondition({ type: 'connected' }, [p('a', 'bedroom_2x1', C, 8), p('b', 'kitchen_2x1', C, 9)]),
+    ).toBe(true);
+    // A lower room off to the side, not touching anything: NOT connected.
+    expect(
+      checkCondition({ type: 'connected' }, [p('a', 'bedroom_2x1', C, 8), p('b', 'kitchen_2x1', C + 3, 9)]),
+    ).toBe(false);
+    // Tied in by a ladder between the two floors.
     expect(
       checkCondition({ type: 'connected' }, [
-        p('a', 'bedroom_2x1', 0, 8),
-        p('b', 'kitchen_2x1', 0, 9),
-        p('l', 'ladder_1x2', 2, 8),
+        p('a', 'bedroom_2x1', C, 8),
+        p('b', 'kitchen_2x1', C + 3, 9),
+        p('l', 'ladder_1x2', C + 2, 8),
       ]),
     ).toBe(true);
   });

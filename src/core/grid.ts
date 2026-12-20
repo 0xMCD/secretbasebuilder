@@ -51,8 +51,8 @@ function containsRect(outer: Rect, inner: Rect): boolean {
 /**
  * Can `def` be placed with its top-left at (x, y)?
  * `ignoreId` excludes a placement from collision checks (used while moving it).
- * Rooms collide with rooms only; DECOR must sit fully inside a room and only
- * collides with other decor.
+ * Rooms collide with rooms only, and never cover HATCH_COL (the core shaft's
+ * column); DECOR must sit fully inside a room and only collides with other decor.
  */
 export function canPlace(
   placements: Placement[],
@@ -77,6 +77,8 @@ export function canPlace(
     }
     return insideRoom;
   }
+  // the core shaft (core/coreShaft) owns the hatch column, top to bottom
+  if (rect.x <= HATCH_COL && HATCH_COL < rect.x + rect.w) return false;
   for (const p of placements) {
     if (p.id === ignoreId) continue;
     if (getDef(p.defId)?.layer === 'decor') continue; // rooms slide under decor

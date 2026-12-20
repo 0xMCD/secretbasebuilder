@@ -15,6 +15,7 @@ import type { EnvironmentDef, Placement } from '../core/types';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
+import { isCoreId } from '../core/coreShaft';
 import { callCar, carState, holdCar, shaftOf, syncElevators, topStop, updateElevators } from './elevators';
 
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor (= elevators.STAND_OFF)
@@ -150,7 +151,8 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
 }
 
 function spawnAgent(seedIndex: number): Agent {
-  const ids = [...rooms.keys()].filter((id) => id !== SURFACE); // born underground
+  // born underground, in a real room (not the core shaft)
+  const ids = [...rooms.keys()].filter((id) => id !== SURFACE && !isCoreId(id));
   const room = rooms.get(ids[Math.floor(Math.random() * ids.length)])!;
   const spy = seedIndex % 3 === 0; // every third resident is on duty
   return {
@@ -181,8 +183,8 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   if (sig === signature) return;
   signature = sig;
   buildGraph(placements, env);
-  if (rooms.size === 0) {
-    agents = [];
+  if (![...rooms.keys()].some((id) => id !== SURFACE && !isCoreId(id))) {
+    agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
     return;
   }
   // Keep agents whose room survived; re-home the rest.
@@ -204,7 +206,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
     }
     return spawnAgent(Math.floor(Math.random() * 3));
   });
-  const homes = rooms.size - (rooms.has(SURFACE) ? 1 : 0);
+  const homes = [...rooms.keys()].filter((id) => id !== SURFACE && !isCoreId(id)).length;
   const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
   while (agents.length < want) agents.push(spawnAgent(agents.length));
   agents.length = want;

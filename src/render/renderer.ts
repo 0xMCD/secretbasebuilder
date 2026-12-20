@@ -11,6 +11,7 @@ import {
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import { drawCarsBack, drawCarsFront } from './elevators';
 import { strandedIds } from '../core/routes';
+import { withCore } from '../core/coreShaft';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
 import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './camera';
@@ -187,7 +188,7 @@ export function fitWholeBase(): void {
   let x1 = (HATCH_COL + 2) * ART_CELL;
   let y0 = (GROUND_ROW - 1.5) * ART_CELL;
   let y1 = (GROUND_ROW + 2) * ART_CELL;
-  for (const p of placements) {
+  for (const p of withCore(placements)) {
     const r = placementRect(p);
     if (!r) continue;
     x0 = Math.min(x0, r.x * ART_CELL);
@@ -334,7 +335,8 @@ function draw(): void {
   const livePlacements = ghost?.moveId
     ? state.placements.filter((p) => p.id !== ghost!.moveId)
     : state.placements;
-  const roomPlacements = livePlacements.filter((p) => getDef(p.defId)?.layer !== 'decor');
+  // rooms + the derived core shaft (core/coreShaft) under the hatch
+  const roomPlacements = roomsWithCore(livePlacements);
   const decorPlacements = livePlacements.filter((p) => getDef(p.defId)?.layer === 'decor');
 
   // Viewport culling (world-cell rect + 1 cell of margin). Beyond skipping
@@ -411,6 +413,17 @@ function draw(): void {
 }
 
 const SMOOTH_SPRITES = !location.search.includes('nosmooth');
+
+/** Non-decor placements + the core shaft, memoized so the shaft, its car and
+ * the residents' graph aren't rebuilt every frame. */
+let rwcIn: Placement[] | null = null;
+let rwcOut: Placement[] = [];
+function roomsWithCore(live: Placement[]): Placement[] {
+  if (live === rwcIn) return rwcOut;
+  rwcIn = live;
+  rwcOut = withCore(live.filter((p) => getDef(p.defId)?.layer !== 'decor'));
+  return rwcOut;
+}
 
 /** Time each frame may spend generating new sprites (they're cached after). */
 const SPRITE_BUDGET_MS = 12;
@@ -696,7 +709,7 @@ function drawGridHint(c: CanvasRenderingContext2D): void {
  * First run: a glowing, breathing "drop a room here" spot right under the
  * hatch, so a brand-new builder knows exactly where to start.
  */
-export const FIRST_TARGET = { x: HATCH_COL - 1, y: GROUND_ROW, w: 3, h: 1 };
+export const FIRST_TARGET = { x: HATCH_COL + 1, y: GROUND_ROW, w: 3, h: 1 }; // beside the core shaft
 
 function drawFirstRoomTarget(c: CanvasRenderingContext2D, cam: Camera, t: number): void {
   const { x, y, w, h } = FIRST_TARGET;

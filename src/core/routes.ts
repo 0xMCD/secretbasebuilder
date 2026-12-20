@@ -3,16 +3,18 @@
  *
  * "Reachable" uses the one shared passage rule (grid.seamPassable): side
  * doorways where floors line up, floors only open through vertical
- * connectors. The base's ANCHOR is the room under the surface hatch (or, with
- * nothing built there yet, the first room placed); a room is STRANDED when
- * residents can't walk to it from the anchor.
+ * connectors. The base's ANCHOR is the core shaft under the surface hatch
+ * (core/coreShaft — every function here adds it to the placements itself),
+ * or in an old save whose hatch column is built over, the room under the
+ * hatch; a room is STRANDED when residents can't walk to it from the anchor.
  *
  * planConnection finds the cheapest run of new connector pieces — hallways
  * along a floor, ladders/elevators up and down — that joins a stranded room
  * to the anchor's network, as ordinary placements.
  */
 import { CONNECTOR_KINDS, getDef, VERTICAL_KINDS } from './catalog';
-import { allSeams, canPlace, COLS, entranceTarget, GROUND_ROW, ROWS, seamPassable } from './grid';
+import { isCoreId, withCore } from './coreShaft';
+import { allSeams, canPlace, COLS, entranceTarget, GROUND_ROW, HATCH_COL, ROWS, seamPassable } from './grid';
 import type { DefId, Placement } from './types';
 
 const isRoom = (p: Placement) => {
@@ -48,15 +50,16 @@ function componentOf(rooms: Placement[]): Map<string, number> {
   return comp;
 }
 
-/** The room the base grows from: under the hatch, else the first one built. */
+/** The room the base grows from: the core shaft / whatever is under the
+ * hatch, else the first one built. */
 export function anchorRoom(placements: Placement[]): Placement | null {
-  const rooms = placements.filter(isRoom);
+  const rooms = withCore(placements).filter(isRoom);
   return entranceTarget(rooms) ?? rooms[0] ?? null;
 }
 
 /** Ids of rooms residents can reach from the anchor. */
 export function reachableIds(placements: Placement[]): Set<string> {
-  const rooms = placements.filter(isRoom);
+  const rooms = withCore(placements).filter(isRoom);
   const anchor = anchorRoom(rooms);
   if (!anchor) return new Set();
   const comp = componentOf(rooms);
@@ -67,7 +70,7 @@ export function reachableIds(placements: Placement[]): Set<string> {
 /** Rooms with no way in from the anchor (decor excluded). */
 export function strandedIds(placements: Placement[]): string[] {
   const ok = reachableIds(placements);
-  return placements.filter((p) => isRoom(p) && !ok.has(p.id)).map((p) => p.id);
+  return placements.filter((p) => isRoom(p) && !isCoreId(p.id) && !ok.has(p.id)).map((p) => p.id);
 }
 
 export interface PlannedPiece {
@@ -101,7 +104,7 @@ interface RoomBox {
  * is no route within `maxCells`. Returns [] if it's already reachable.
  */
 export function planConnection(placements: Placement[], targetId: string, maxCells = Infinity): PlannedPiece[] | null {
-  const rooms = placements.filter(isRoom);
+  const rooms = withCore(placements).filter(isRoom);
   const target = rooms.find((p) => p.id === targetId);
   const anchor = anchorRoom(rooms);
   if (!target || !anchor) return null;
@@ -118,7 +121,8 @@ export function planConnection(placements: Placement[], targetId: string, maxCel
     for (let y = p.y; y < p.y + def.h; y++) for (let x = p.x; x < p.x + def.w; x++) occ[y * COLS + x] = box;
   }
   const inside = (x: number, y: number) => x >= 0 && x < COLS && y >= GROUND_ROW && y < ROWS;
-  const empty = (x: number, y: number) => inside(x, y) && occ[y * COLS + x] === null;
+  // nothing can be built in the hatch column: the core shaft owns it
+  const empty = (x: number, y: number) => inside(x, y) && x !== HATCH_COL && occ[y * COLS + x] === null;
   const roomAt = (x: number, y: number) => (inside(x, y) ? occ[y * COLS + x] : null);
 
   /** Cheapest way a new piece of type t at (x,y) opens onto component `c`:

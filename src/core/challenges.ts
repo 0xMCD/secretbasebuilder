@@ -6,9 +6,9 @@
  */
 import challengesJson from '../content/challenges.json';
 import { getDef, KINDS } from './catalog';
-import { allSeams, seamPassable } from './grid';
+import { allSeams } from './grid';
 import type { Placement } from './types';
-import { isConnectorPlacement } from './routes';
+import { isConnectorPlacement, strandedIds } from './routes';
 
 export type Condition =
   | { type: 'hasKind'; kind: string; count?: number }
@@ -54,30 +54,6 @@ export function describeCondition(c: Condition): string {
 const isRoom = (p: Placement): boolean => getDef(p.defId)?.layer !== 'decor';
 const kindOf = (p: Placement): string => getDef(p.defId)?.kind ?? '';
 
-/** Connected = residents can walk everywhere (same rule as the renderer). */
-function isConnected(rooms: Placement[]): boolean {
-  if (rooms.length <= 1) return true;
-  const adj = new Map<string, string[]>();
-  for (const p of rooms) adj.set(p.id, []);
-  for (const seam of allSeams(rooms)) {
-    if (seamPassable(seam, rooms)) {
-      adj.get(seam.aId)!.push(seam.bId);
-      adj.get(seam.bId)!.push(seam.aId);
-    }
-  }
-  const seen = new Set<string>([rooms[0].id]);
-  const queue = [rooms[0].id];
-  while (queue.length > 0) {
-    for (const next of adj.get(queue.pop()!) ?? []) {
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return seen.size === rooms.length;
-}
-
 export function checkCondition(c: Condition, placements: Placement[]): boolean {
   const rooms = placements.filter(isRoom);
   // hallways/shafts are circulation, not rooms, for counting conditions
@@ -100,7 +76,8 @@ export function checkCondition(c: Condition, placements: Placement[]): boolean {
     case 'maxRooms':
       return counted.length > 0 && counted.length <= c.count;
     case 'connected':
-      return rooms.length > 0 && isConnected(rooms);
+      // residents can walk everywhere from the core shaft (same rule as the renderer)
+      return rooms.length > 0 && strandedIds(placements).length === 0;
   }
 }
 
