@@ -8,6 +8,7 @@ import { getDef, getEnvironment } from '../core/catalog';
 import { getState } from '../core/store';
 import { drawEnvironmentRegion, LCELL } from './environment';
 import { drawExcavation } from './grounding';
+import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawConnectors } from './renderer';
 import { getSprite, variantForId } from './sprites';
 
@@ -84,12 +85,14 @@ export function downloadSnapshot(): void {
   const roomPlacements = state.placements.filter((p) => getDef(p.defId)?.layer !== 'decor');
   const decorPlacements = state.placements.filter((p) => getDef(p.defId)?.layer === 'decor');
   drawExcavation(c, roomPlacements);
+  drawEntranceShaft(c, roomPlacements);
   const drawSprite = (p: (typeof state.placements)[number]) => {
     const def = getDef(p.defId);
     if (def) c.drawImage(getSprite(def, p.theme, variantForId(p.id)).image, p.x * ART_CELL, p.y * ART_CELL);
   };
   roomPlacements.forEach(drawSprite);
   drawConnectors(c, roomPlacements);
+  drawEntranceOpening(c, roomPlacements);
   decorPlacements.forEach(drawSprite);
   c.restore();
   c.restore(); // clip

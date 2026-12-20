@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   COLS,
   GROUND_ROW,
+  HATCH_COL,
+  entranceTarget,
   ROWS,
   allSeams,
   canPlace,
@@ -114,6 +116,19 @@ describe('seamPassable (one rule for doors, residents, challenges)', () => {
   it('stacked rooms have a solid floor unless a vertical connector is involved', () => {
     expect(passable([place('bedroom_2x1', 10, 8), place('kitchen_2x1', 10, 9)])).toEqual([false]);
     expect(passable([place('ladder_1x1', 10, 8), place('kitchen_2x1', 10, 9)])).toEqual([true]);
+  });
+});
+
+describe('entranceTarget (surface hatch shaft)', () => {
+  it('is null until something is built in the hatch column', () => {
+    expect(entranceTarget([place('bedroom_2x1', HATCH_COL + 3, 8)])).toBeNull();
+  });
+
+  it('picks the highest regular room covering the hatch column, ignoring decor', () => {
+    const deep = place('kitchen_2x1', HATCH_COL - 1, 11, 'deep');
+    const high = place('bedroom_3x1', HATCH_COL - 2, 8, 'high');
+    const prop = place('plantpot_1x1', HATCH_COL, 8, 'prop');
+    expect(entranceTarget([deep, high, prop])?.id).toBe('high');
   });
 });
 

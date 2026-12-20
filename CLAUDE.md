@@ -17,7 +17,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - `npm run build` — typecheck + production build
 - Perf/dev: open the app with `?perf` — `window.__drawMs` (per-frame draw
   cost ring buffer), `window.__spriteStats()` (sprite-cache canvas memory),
-  `window.__setClock(60)` (jump the day/night clock; 60 = midnight)
+  `window.__setClock(60)` (jump the day/night clock; 60 = midnight),
+  `window.__agents()` (residents + their room graph)
 
 ## Hard rules
 - `src/core/` must stay DOM-free (pure logic; it's the tested layer).

@@ -96,8 +96,11 @@ copies never animate in sync. PNG-override sprites drop their hints.
 One `requestAnimationFrame` loop rendering **every frame** (weather and
 placement pops are always animating).
 
-**Environment (`render/environment.ts`):** the static layers (sky, sun/moon,
-layered dirt + roots/stones/buried treasure, surface, structure, hatch) are
+**Environment (`render/environment.ts`):** the sky + sun/moon are drawn live
+each frame (~16 rects), then two seamless repeating PARALLAX scenery strips
+(far/near, cached per environment, sliding slower than the world), then the
+recorded world layers. The static world layers (layered dirt +
+roots/stones/buried treasure, surface, props, structure, hatch lid) are
 painted as plain rect fills in a 64px-per-cell logical space and RECORDED
 once per environment into a display list. That list is replayed (a) into a
 coarse whole-world canvas (~20MB) — the base layer and zoomed-out view;
@@ -113,12 +116,17 @@ soft occlusion shadow and a jagged packed-soil rim (it looks dug in, not
 pasted on); after dark, a warm additive glow leaks from rooms into the soil.
 Soft shapes are blurred once per room size into tiny cached masks.
 
-Draw order: environment (coarse + sharp tiles) → animated weather →
-day/night pass (sky darkens, soil goes dark, structure windows light up) →
-excavation rims → night glow → module sprites (new placements scale-pop for
-200ms) → **connection seams** → decor props → ambient fx overlays
-(`render/fx.ts`) → inhabitants → reactions → ghost preview → selection
-outline → label overlay.
+**Entrance (`render/entrance.ts`):** a ladder shaft from the surface hatch
+(`core/grid: HATCH_COL`) down to `entranceTarget()` — the highest room built
+in that column — drawn live; residents use it to reach a SURFACE node, stroll,
+and pop into the structure's front door (doors are recorded with the env).
+
+Draw order: sky → parallax scenery → environment (coarse + sharp tiles) →
+animated weather → day/night pass (sky darkens, soil goes dark, structure
+windows light up) → excavation rims → entrance shaft → night glow → module
+sprites (new placements scale-pop for 200ms) → **connection seams** →
+entrance opening → decor props → ambient fx overlays (`render/fx.ts`) →
+inhabitants → reactions → ghost preview → selection outline → label overlay.
 
 **Passability (`core/grid.ts: seamPassable`)** is ONE rule shared by the seam
 renderer, the resident graph and the challenge checker: side-by-side rooms

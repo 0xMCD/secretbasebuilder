@@ -167,6 +167,26 @@ export function seamPassable(seam: PlacementSeam, placements: Placement[]): bool
   return va || vb;
 }
 
+/**
+ * Column of the surface hatch (just right of the structure). The entrance
+ * shaft drops from the hatch down this column to the first room built in it.
+ */
+export const HATCH_COL = Math.floor(COLS / 2) + 1;
+
+/**
+ * The room the entrance shaft connects to: the highest regular room that
+ * covers HATCH_COL, or null if nothing is built under the hatch yet.
+ */
+export function entranceTarget(placements: Placement[]): Placement | null {
+  let best: Placement | null = null;
+  for (const p of placements) {
+    const def = getDef(p.defId);
+    if (!def || def.layer === 'decor') continue;
+    if (p.x <= HATCH_COL && HATCH_COL < p.x + def.w && (!best || p.y < best.y)) best = p;
+  }
+  return best;
+}
+
 /** Topmost placement whose rect contains the given cell (decor wins), or null. */
 export function placementAt(placements: Placement[], cx: number, cy: number): Placement | null {
   const hit = (wantDecor: boolean): Placement | null => {

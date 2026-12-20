@@ -17,7 +17,7 @@
  * ANIMATED weather + day/night are drawn fresh each frame.
  * One environment = structure + weather + dirt bundle (see environments.json).
  */
-import { ART_CELL, COLS, GROUND_ROW, ROWS } from '../core/grid';
+import { ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS } from '../core/grid';
 import type { EnvironmentDef } from '../core/types';
 import { createRng } from './procedural/rng';
 
@@ -52,27 +52,45 @@ interface Recorded {
   ops: Op[];
   /** Structure windows (logical rects) — they light up at night. */
   windows: Rect[];
+  /** Structure door centers (logical x) — residents pop inside through them. */
+  doors: number[];
 }
 
 let windowSink: Rect[] | null = null;
+let doorSink: number[] | null = null;
 
 function record(env: EnvironmentDef): Recorded {
   const rec = new Recorder();
   windowSink = [];
+  doorSink = [];
   paintStatic(rec as unknown as Ctx, env);
-  const out = { ops: rec.ops, windows: windowSink };
+  const out = { ops: rec.ops, windows: windowSink, doors: doorSink };
   windowSink = null;
+  doorSink = null;
   return out;
 }
 
+/**
+ * Everything world-locked IN FRONT of the sky + scenery. The sky and the
+ * parallax scenery are drawn separately (they move/cost differently), so
+ * the recorded layers leave the sky transparent.
+ */
 function paintStatic(ctx: Ctx, env: EnvironmentDef): void {
-  drawSky(ctx, env);
-  drawCelestialBody(ctx, env);
   drawDirt(ctx, env);
   drawSurfaceStrip(ctx, env);
+  drawProps(ctx, env);
   drawStructure(ctx, env);
   drawHatch(ctx, env);
 }
+
+/** Center x (ART_CELL px) of the structure's front door, or null. */
+export function structureDoorX(env: EnvironmentDef): number | null {
+  const doors = recordedFor(env).doors;
+  return doors.length > 0 ? doors[0] * ENV_SCALE : null;
+}
+
+/** y (ART_CELL px) residents stand at on the surface. */
+export const SURFACE_FLOOR_Y = (GROUND_Y - 8) * ENV_SCALE;
 
 let current: { id: string; data: Recorded } | null = null;
 
@@ -146,9 +164,9 @@ function renderTile(ops: Op[], tx: number, ty: number): HTMLCanvasElement {
 }
 
 /**
- * Draws the static environment in ART_CELL world space. `view` is the
- * visible world rect (ART_CELL px). Coarse layer first, then sharp tiles
- * over the visible region when zoomed in.
+ * Draws the environment in ART_CELL world space. `view` is the visible
+ * world rect (ART_CELL px). Live sky → parallax scenery → coarse world
+ * layer → sharp tiles over the visible region when zoomed in.
  */
 export function drawEnvironment(
   c: Ctx,
@@ -156,6 +174,12 @@ export function drawEnvironment(
   view: { x0: number; y0: number; x1: number; y1: number },
   zoom: number,
 ): void {
+  c.save();
+  c.scale(ENV_SCALE, ENV_SCALE);
+  drawSky(c, env); // ~16 rects: cheaper live than cached
+  drawCelestialBody(c, env);
+  c.restore();
+  drawScenery(c, env, view);
   c.drawImage(getEnvironmentCanvas(env), 0, 0, WORLD_W * ENV_SCALE, WORLD_H * ENV_SCALE);
   if (zoom < HI_RES_ZOOM) return;
   if (tilesEnv !== env.id) {
@@ -191,8 +215,9 @@ export function drawEnvironment(
 }
 
 /**
- * Replays the static layers through c's CURRENT transform, which must map
- * logical env px (64 per cell) to output. Used by the photo export.
+ * Sky + still scenery + the static layers through c's CURRENT transform,
+ * which must map logical env px (64 per cell) to output. Used by the photo
+ * export (scenery sits at its rest position — no camera, no parallax).
  */
 export function drawEnvironmentRegion(
   c: Ctx,
@@ -202,7 +227,267 @@ export function drawEnvironmentRegion(
   lx1: number,
   ly1: number,
 ): void {
+  drawSky(c, env);
+  drawCelestialBody(c, env);
+  drawSceneryStill(c, env, lx0, lx1);
   replay(c, recordedFor(env).ops, lx0, ly0, lx1, ly1);
+}
+
+// --- parallax scenery (behind the structure) ---
+
+/**
+ * Two seamless, horizontally-repeating strips per environment (far + near),
+ * cached at logical resolution. They slide slower than the world as the
+ * camera pans (PARALLAX) for depth, bottoms tucked behind the turf.
+ */
+const SCENE_W = 2048; // logical px per repeat — features wrap seamlessly
+const SCENE_H = 260;
+const PARALLAX = [0.3, 0.55]; // far, near: fraction of camera motion they follow
+const sceneCache = new Map<string, HTMLCanvasElement[]>();
+
+function buildScenery(env: EnvironmentDef): HTMLCanvasElement[] {
+  return [0, 1].map((layer) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = SCENE_W;
+    canvas.height = SCENE_H;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    paintScenery(ctx, env, layer);
+    return canvas;
+  });
+}
+
+/** Cached strips for the ACTIVE environment only (~4MB). */
+function sceneryFor(env: EnvironmentDef): HTMLCanvasElement[] {
+  const hit = sceneCache.get(env.id);
+  if (hit) return hit;
+  sceneCache.clear();
+  const layers = buildScenery(env);
+  sceneCache.set(env.id, layers);
+  return layers;
+}
+
+/** Top of the strips in world logical y (bottom hides behind the turf). */
+const SCENE_TOP = GROUND_Y - 6 - SCENE_H;
+
+function drawScenery(c: Ctx, env: EnvironmentDef, view: { x0: number; x1: number }): void {
+  const layers = sceneryFor(env);
+  const repeat = SCENE_W * ENV_SCALE;
+  layers.forEach((strip, i) => {
+    // Anchor: at the default camera the strip sits where it does in photos.
+    const shift = (view.x0 - WORLD_W * ENV_SCALE * 0.5) * PARALLAX[i];
+    const first = Math.floor((view.x0 - shift) / repeat);
+    for (let k = first; k * repeat + shift < view.x1; k++) {
+      c.drawImage(strip, k * repeat + shift, SCENE_TOP * ENV_SCALE, repeat, SCENE_H * ENV_SCALE);
+    }
+  });
+}
+
+function drawSceneryStill(c: Ctx, env: EnvironmentDef, lx0: number, lx1: number, strips = sceneryFor(env)): void {
+  for (const strip of strips) {
+    for (let k = Math.floor(lx0 / SCENE_W); k * SCENE_W < lx1; k++) {
+      c.drawImage(strip, k * SCENE_W, SCENE_TOP, SCENE_W, SCENE_H);
+    }
+  }
+}
+
+/** Fill that wraps across the strip's seam so repeats join invisibly. */
+function wrapRect(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  const xm = ((x % SCENE_W) + SCENE_W) % SCENE_W;
+  ctx.fillRect(xm, y, w, h);
+  if (xm + w > SCENE_W) ctx.fillRect(xm - SCENE_W, y, w, h);
+}
+
+/** Rolling silhouette: integer sine cycles over SCENE_W so it tiles. */
+function hills(ctx: Ctx, color: string, base: number, amp: number, cycles: number[], phase: number): void {
+  ctx.fillStyle = color;
+  for (let x = 0; x < SCENE_W; x += 4) {
+    let h = base;
+    cycles.forEach((cyc, i) => {
+      h += Math.sin((x / SCENE_W) * Math.PI * 2 * cyc + phase * (i + 1)) * amp / (i + 1);
+    });
+    ctx.fillRect(x, SCENE_H - h, 4, h);
+  }
+}
+
+function pineTree(ctx: Ctx, x: number, h: number, color: string, snow?: string): void {
+  const base = SCENE_H;
+  const tiers = 4;
+  ctx.fillStyle = color;
+  wrapRect(ctx, x - 1, base - h * 0.25, 2, h * 0.25); // trunk
+  for (let t = 0; t < tiers; t++) {
+    const ty = base - h * 0.2 - (t + 1) * (h * 0.8 / tiers);
+    const tw = h * 0.42 * (1 - t / (tiers + 0.5));
+    for (let s = 0; s < 3; s++) {
+      const sw = tw * (1 - s * 0.3);
+      ctx.fillStyle = color;
+      wrapRect(ctx, x - sw / 2, ty + s * (h * 0.8 / tiers / 3), sw, h * 0.8 / tiers / 3 + 0.5);
+    }
+    if (snow) {
+      ctx.fillStyle = snow;
+      wrapRect(ctx, x - tw * 0.25, ty, tw * 0.5, 1.5);
+    }
+  }
+}
+
+function roundTree(ctx: Ctx, x: number, h: number, color: string, light: string): void {
+  const base = SCENE_H;
+  ctx.fillStyle = mix(color, '#000000', 0.25);
+  wrapRect(ctx, x - 1.5, base - h * 0.4, 3, h * 0.4);
+  const r = h * 0.32;
+  ctx.fillStyle = color;
+  for (let dy = -r; dy <= r; dy += 1) {
+    const half = Math.sqrt(r * r - dy * dy);
+    wrapRect(ctx, x - half, base - h * 0.62 + dy, half * 2, 1.2);
+  }
+  ctx.fillStyle = light;
+  wrapRect(ctx, x - r * 0.5, base - h * 0.62 - r * 0.6, r * 0.5, r * 0.3);
+}
+
+function paintScenery(ctx: Ctx, env: EnvironmentDef, layer: number): void {
+  const p = env.palette;
+  const rng = createRng(`scenery_${env.id}_${layer}`);
+  // atmospheric perspective: far things fade toward the sky
+  const haze = (color: string, k: number) => mix(color, p.skyBottom, k);
+  const far = layer === 0;
+  switch (env.structure) {
+    case 'house': {
+      if (far) {
+        hills(ctx, haze('#5a9a52', 0.55), 46, 14, [2, 5], 1.3);
+        for (let i = 0; i < 14; i++) roundTree(ctx, rng.next() * SCENE_W, 26 + rng.next() * 12, haze('#4f8a46', 0.5), haze('#6fb35f', 0.5));
+      } else {
+        hills(ctx, haze('#5faa46', 0.25), 22, 8, [3, 7], 0.4);
+        for (let i = 0; i < 6; i++) {
+          // distant neighbors' rooftops peeking over the hill
+          const hx = rng.next() * SCENE_W;
+          ctx.fillStyle = haze('#e8e0d0', 0.3);
+          wrapRect(ctx, hx, SCENE_H - 38, 34, 22);
+          ctx.fillStyle = haze('#b04a3a', 0.3);
+          for (let r = 0; r < 4; r++) wrapRect(ctx, hx - 4 + r * 4, SCENE_H - 46 + r * 3, 42 - r * 8, 3.5);
+        }
+        for (let i = 0; i < 10; i++) roundTree(ctx, rng.next() * SCENE_W, 34 + rng.next() * 16, haze('#3f7a38', 0.2), haze('#62a554', 0.2));
+      }
+      break;
+    }
+    case 'cabin':
+    case 'treehouse': {
+      const pines = env.structure === 'cabin';
+      if (far) {
+        hills(ctx, haze('#4a6a52', 0.6), 70, 22, [2, 3], 2.1);
+        for (let i = 0; i < 70; i++) {
+          const x = rng.next() * SCENE_W;
+          if (pines) pineTree(ctx, x, 30 + rng.next() * 22, haze('#3a5a44', 0.55));
+          else roundTree(ctx, x, 30 + rng.next() * 16, haze('#4a7a48', 0.5), haze('#6a9a5a', 0.5));
+        }
+      } else {
+        for (let i = 0; i < 46; i++) {
+          const x = rng.next() * SCENE_W;
+          if (pines) pineTree(ctx, x, 48 + rng.next() * 40, haze('#24442c', 0.18));
+          else roundTree(ctx, x, 46 + rng.next() * 30, haze('#3a6a34', 0.15), haze('#5e9a4e', 0.15));
+        }
+      }
+      break;
+    }
+    case 'dome': {
+      if (far) {
+        for (let i = 0; i < 9; i++) {
+          // big pale peaks with snowcaps
+          const px = rng.next() * SCENE_W;
+          const ph = 120 + rng.next() * 110;
+          for (let y = 0; y < ph; y += 2) {
+            const w = (y / ph) * ph * 1.3;
+            ctx.fillStyle = y < ph * 0.3 ? '#f4f8fb' : haze('#7d8fa3', 0.45);
+            wrapRect(ctx, px - w / 2, SCENE_H - ph + y, w, 2);
+          }
+        }
+      } else {
+        hills(ctx, haze('#6d7a88', 0.25), 40, 16, [3, 4], 0.7);
+        for (let i = 0; i < 30; i++) pineTree(ctx, rng.next() * SCENE_W, 26 + rng.next() * 18, haze('#2f4a3c', 0.2), '#ffffff');
+      }
+      break;
+    }
+    case 'tower': {
+      const rock = '#7c4527';
+      if (far) {
+        for (let i = 0; i < 8; i++) {
+          // flat-topped mesas, stepped flanks
+          const mx = rng.next() * SCENE_W;
+          const mw = 90 + rng.next() * 140;
+          const mh = 50 + rng.next() * 60;
+          ctx.fillStyle = haze(rock, 0.6);
+          wrapRect(ctx, mx, SCENE_H - mh, mw, mh);
+          for (let s = 1; s <= 4; s++) {
+            wrapRect(ctx, mx - s * 6, SCENE_H - mh + s * (mh / 5), 6, mh - s * (mh / 5));
+            wrapRect(ctx, mx + mw + (s - 1) * 6, SCENE_H - mh + s * (mh / 5), 6, mh - s * (mh / 5));
+          }
+          ctx.fillStyle = haze(rock, 0.45);
+          wrapRect(ctx, mx, SCENE_H - mh, mw, 3);
+        }
+      } else {
+        hills(ctx, haze('#9c5b38', 0.3), 16, 6, [4, 9], 1.1);
+        for (let i = 0; i < 12; i++) saguaro(ctx, rng.next() * SCENE_W, 22 + rng.next() * 16, haze('#3f6a3a', 0.35));
+      }
+      break;
+    }
+    case 'skyline': {
+      if (far) {
+        for (let i = 0; i < 40; i++) {
+          const bx = rng.next() * SCENE_W;
+          const bw = 20 + rng.next() * 40;
+          const bh = 60 + rng.next() * 150;
+          ctx.fillStyle = haze('#1c2333', 0.35);
+          wrapRect(ctx, bx, SCENE_H - bh, bw, bh);
+          ctx.fillStyle = haze('#d8b04a', 0.45);
+          for (let wy = SCENE_H - bh + 6; wy < SCENE_H - 6; wy += 9) {
+            for (let wx = bx + 3; wx < bx + bw - 4; wx += 7) if (rng.chance(0.18)) wrapRect(ctx, wx, wy, 3, 4);
+          }
+          if (rng.chance(0.15)) {
+            ctx.fillStyle = '#ff5555'; // antenna beacon
+            wrapRect(ctx, bx + bw / 2, SCENE_H - bh - 12, 1.5, 12);
+          }
+        }
+      }
+      break;
+    }
+    case 'shack':
+    case 'volcano': {
+      if (far) {
+        // the sea at the horizon, with a distant island + sailboat
+        ctx.fillStyle = haze('#2e7fb8', 0.35);
+        ctx.fillRect(0, SCENE_H - 34, SCENE_W, 34);
+        ctx.fillStyle = haze('#7fc6e8', 0.3);
+        for (let i = 0; i < 160; i++) wrapRect(ctx, rng.next() * SCENE_W, SCENE_H - 32 + rng.next() * 30, 6 + rng.next() * 14, 1);
+        for (let i = 0; i < 3; i++) {
+          const ix = rng.next() * SCENE_W;
+          ctx.fillStyle = haze('#3f8f4a', 0.5);
+          for (let s = 0; s < 5; s++) wrapRect(ctx, ix + s * 6, SCENE_H - 38 - s * 3, 70 - s * 12, 4);
+        }
+        const sx = rng.next() * SCENE_W;
+        ctx.fillStyle = '#f4f4f0';
+        wrapRect(ctx, sx, SCENE_H - 50, 1.5, 14);
+        wrapRect(ctx, sx + 1.5, SCENE_H - 49, 8, 10);
+        ctx.fillStyle = haze('#8a6742', 0.3);
+        wrapRect(ctx, sx - 5, SCENE_H - 36, 18, 3);
+      } else {
+        hills(ctx, haze(p.surface, 0.15), 8, 4, [5, 11], 0.3); // low dunes
+        for (let i = 0; i < 70; i++) {
+          ctx.fillStyle = haze('#6a8a4a', 0.2); // sea grass tufts
+          wrapRect(ctx, rng.next() * SCENE_W, SCENE_H - 12 - rng.next() * 6, 1, 4 + rng.next() * 4);
+        }
+      }
+      break;
+    }
+  }
+}
+
+function saguaro(ctx: Ctx, x: number, h: number, color: string): void {
+  const base = SCENE_H;
+  ctx.fillStyle = color;
+  wrapRect(ctx, x - 2, base - h, 4, h);
+  wrapRect(ctx, x - 7, base - h * 0.6, 3, h * 0.3);
+  wrapRect(ctx, x - 7, base - h * 0.6, 7, 2.5);
+  wrapRect(ctx, x + 4, base - h * 0.75, 3, h * 0.3);
+  wrapRect(ctx, x + 2, base - h * 0.5, 5, 2.5);
 }
 
 // --- sky ---
@@ -1078,19 +1363,276 @@ function door(ctx: Ctx, p: Pal, x: number, groundY: number): void {
   ctx.fillRect(x + 24, groundY - 30, 1.5, 1.5);
   ctx.fillStyle = mix(p.structureDark, '#000000', 0.2);
   ctx.fillRect(x - 6, groundY - 1, 44, 3); // doorstep
+  doorSink?.push(x + 16);
 }
 
-/** Secret hatch + ladder from the structure down into the first dirt row. */
+/** Logical x of the hatch: centered on HATCH_COL (core/grid). */
+const HATCH_X = (HATCH_COL + 0.5) * LCELL;
+
+/**
+ * The secret hatch at the surface: concrete collar + a lid propped open.
+ * The shaft below it is dynamic (render/entrance.ts) — it drops to the
+ * first room the player builds under the hatch.
+ */
 function drawHatch(ctx: Ctx, env: EnvironmentDef): void {
-  const cx = WORLD_W / 2 + 90;
-  ctx.fillStyle = env.palette.structureDark;
-  ctx.fillRect(cx - 16, GROUND_Y - 8, 32, 8);
-  ctx.fillStyle = '#3a3f45';
-  ctx.fillRect(cx - 10, GROUND_Y, 20, LCELL);
-  ctx.fillStyle = '#8a9097';
-  for (let y = GROUND_Y + 6; y < GROUND_Y + LCELL - 2; y += 10) {
-    ctx.fillRect(cx - 7, y, 14, 3);
+  const x = HATCH_X;
+  const top = GROUND_Y - 10;
+  ctx.fillStyle = '#8c8a84';
+  ctx.fillRect(x - 16, top + 2, 32, 8); // collar
+  ctx.fillStyle = '#a8a59e';
+  ctx.fillRect(x - 16, top + 2, 32, 1.5);
+  ctx.fillStyle = '#14181d';
+  ctx.fillRect(x - 11, top + 3.5, 22, 6.5); // the dark opening
+  // lid hinged on the left, propped open
+  ctx.fillStyle = mix(env.palette.structureDark, '#3a3f45', 0.5);
+  for (let s = 0; s < 10; s++) ctx.fillRect(x - 15 - s * 0.6, top + 2 - s * 2.4, 4, 2.6);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(x - 21, top - 12, 1.5, 3); // handle glint
+  // hazard stripes on the collar edge
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? '#14181d' : '#ffd166';
+    ctx.fillRect(x + 6 + i * 2.5, top + 2, 2.5, 1.5);
   }
+}
+
+// --- world-locked props flanking each structure ---
+
+function drawProps(ctx: Ctx, env: EnvironmentDef): void {
+  const cx = WORLD_W / 2;
+  const g = GROUND_Y - 8;
+  switch (env.structure) {
+    case 'cabin':
+      propPine(ctx, cx - 300, g, 118, '#24442c');
+      propPine(ctx, cx - 236, g, 150, '#2a4c32');
+      propPine(ctx, cx + 180, g, 128, '#24442c');
+      propPine(ctx, cx + 252, g, 96, '#2f553a');
+      break;
+    case 'house':
+      propRoundTree(ctx, cx - 250, g, 132);
+      fence(ctx, cx - 222, cx - 156, g);
+      fence(ctx, cx + 150, cx + 280, g);
+      mailbox(ctx, cx + 300, g);
+      break;
+    case 'shack':
+      umbrella(ctx, cx - 250, g);
+      propPalm(ctx, cx + 220, g, 128);
+      break;
+    case 'dome':
+      propPine(ctx, cx - 270, g, 110, '#2f4a3c', '#ffffff');
+      propPine(ctx, cx + 230, g, 96, '#2f4a3c', '#ffffff');
+      snowman(ctx, cx - 180, g);
+      break;
+    case 'tower':
+      propSaguaro(ctx, cx - 250, g, 92);
+      propSaguaro(ctx, cx + 200, g, 70);
+      propSaguaro(ctx, cx + 290, g, 40);
+      tumbleweed(ctx, cx - 170, g);
+      break;
+    case 'treehouse':
+      bush(ctx, cx - 210, g, 26);
+      bush(ctx, cx + 190, g, 22);
+      propRoundTree(ctx, cx + 300, g, 96);
+      break;
+    case 'skyline':
+      ventPipe(ctx, cx + 196, g, 30);
+      ventPipe(ctx, cx + 214, g, 20);
+      ventPipe(ctx, cx - 160, g, 26);
+      break;
+    case 'volcano':
+      propPalm(ctx, cx + 228, g, 112);
+      blockDisc(ctx, '#6e5a52', cx + 170, g - 3, 6);
+      blockDisc(ctx, '#55453f', cx + 182, g - 2, 4);
+      break;
+  }
+}
+
+function propPine(ctx: Ctx, x: number, g: number, h: number, color: string, snow?: string): void {
+  ctx.fillStyle = '#5a3e26';
+  ctx.fillRect(x - 3, g - h * 0.22, 6, h * 0.22);
+  const tiers = 5;
+  const light = mix(color, '#ffffff', 0.15);
+  const dark = mix(color, '#000000', 0.25);
+  for (let t = 0; t < tiers; t++) {
+    const tierH = (h * 0.85) / tiers;
+    const ty = g - h * 0.15 - (t + 1) * tierH;
+    const tw = h * 0.46 * (1 - t / (tiers + 0.6));
+    for (let s = 0; s < 4; s++) {
+      const sw = tw * (1 - s * 0.22);
+      const sy = ty + s * (tierH / 4);
+      ctx.fillStyle = color;
+      ctx.fillRect(q(x - sw / 2), q(sy), q(sw), q(tierH / 4 + 0.5));
+      ctx.fillStyle = dark;
+      ctx.fillRect(q(x + sw / 2 - sw * 0.2), q(sy), q(sw * 0.2), q(tierH / 4 + 0.5)); // shaded side
+      ctx.fillStyle = light;
+      ctx.fillRect(q(x - sw / 2), q(sy), 1, q(tierH / 4 + 0.5)); // lit edge
+    }
+    if (snow) {
+      ctx.fillStyle = snow;
+      ctx.fillRect(q(x - tw * 0.35), q(ty), q(tw * 0.55), 2);
+    }
+  }
+}
+
+function propRoundTree(ctx: Ctx, x: number, g: number, h: number): void {
+  ctx.fillStyle = '#6b4d2e';
+  ctx.fillRect(x - 4, g - h * 0.45, 8, h * 0.45);
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x + 1, g - h * 0.45, 3, h * 0.45);
+  ctx.globalAlpha = 1;
+  const r = h * 0.3;
+  const cy = g - h * 0.66;
+  blockDisc(ctx, '#3f7a38', x, cy, r);
+  blockDisc(ctx, '#4f9446', x - r * 0.25, cy - r * 0.2, r * 0.7);
+  blockDisc(ctx, '#62a554', x - r * 0.4, cy - r * 0.42, r * 0.32);
+  const fruit = createRng(`fruit_${Math.round(x)}`);
+  for (let i = 0; i < 5; i++) blockDisc(ctx, '#e86a5a', x + (fruit.next() - 0.5) * r * 1.4, cy + (fruit.next() - 0.3) * r, 1.75);
+}
+
+function fence(ctx: Ctx, x0: number, x1: number, g: number): void {
+  ctx.fillStyle = '#e8eef5';
+  ctx.fillRect(x0, g - 13, x1 - x0, 2); // rails
+  ctx.fillRect(x0, g - 6, x1 - x0, 2);
+  for (let x = x0; x < x1; x += 8) {
+    ctx.fillStyle = '#f4f6f8';
+    ctx.fillRect(x, g - 18, 4, 18);
+    ctx.fillRect(x + 1, g - 20, 2, 2); // pointed top
+    ctx.fillStyle = '#c8cfd6';
+    ctx.fillRect(x + 3, g - 18, 1, 18);
+  }
+}
+
+function mailbox(ctx: Ctx, x: number, g: number): void {
+  ctx.fillStyle = '#6b4d2e';
+  ctx.fillRect(x - 1.5, g - 20, 3, 20);
+  ctx.fillStyle = '#3a8fd4';
+  ctx.fillRect(x - 7, g - 28, 14, 9);
+  ctx.fillRect(x - 6, g - 29, 12, 1);
+  ctx.fillStyle = '#e86a5a';
+  ctx.fillRect(x + 7, g - 30, 1.5, 7); // flag up: you've got mail
+  ctx.fillRect(x + 8.5, g - 30, 4, 3);
+}
+
+function umbrella(ctx: Ctx, x: number, g: number): void {
+  ctx.fillStyle = '#e8e2d0';
+  ctx.fillRect(x - 1, g - 46, 2, 46);
+  for (let i = 0; i < 6; i++) {
+    const w = 60 - i * 9;
+    for (let s = 0; s < 6; s++) {
+      ctx.fillStyle = s % 2 ? '#ffffff' : '#e86a5a';
+      ctx.fillRect(q(x - w / 2 + (s * w) / 6), g - 46 - i * 2.2, q(w / 6 + 0.25), 2.25);
+    }
+  }
+  ctx.fillStyle = '#38e1ff';
+  ctx.fillRect(x + 6, g - 2, 30, 2.5); // towel
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + 10, g - 2, 3, 2.5);
+}
+
+function propPalm(ctx: Ctx, x: number, g: number, h: number): void {
+  const segs = 8;
+  ctx.fillStyle = '#8a6742';
+  for (let i = 0; i < segs; i++) ctx.fillRect(q(x + Math.sin(i * 0.35) * 8), q(g - (i + 1) * (h / segs)), 7, q(h / segs + 0.5));
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#000000';
+  for (let i = 0; i < segs; i++) ctx.fillRect(q(x + Math.sin(i * 0.35) * 8), q(g - (i + 1) * (h / segs)), 7, 1);
+  ctx.globalAlpha = 1;
+  const tx = x + Math.sin(segs * 0.35) * 8 + 3;
+  const ty = g - h;
+  for (const [dx, dy, w] of [
+    [-34, 2, 34],
+    [0, 2, 34],
+    [-26, -6, 26],
+    [2, -6, 26],
+    [-12, -10, 24],
+  ]) {
+    ctx.fillStyle = '#3f8f4a';
+    ctx.fillRect(tx + dx, ty + dy, w, 4);
+    ctx.fillStyle = '#5cb85c';
+    ctx.fillRect(tx + dx + 2, ty + dy, w - 4, 1.25);
+    ctx.fillStyle = '#2f6f3a';
+    ctx.fillRect(tx + dx + (dx < 0 ? 0 : w - 6), ty + dy + 4, 6, 4); // drooping tip
+  }
+  blockDisc(ctx, '#6b4d2e', tx - 2, ty + 7, 3);
+  blockDisc(ctx, '#6b4d2e', tx + 4, ty + 8, 3);
+}
+
+function snowman(ctx: Ctx, x: number, g: number): void {
+  blockDisc(ctx, '#dfe8f0', x, g - 9, 10);
+  blockDisc(ctx, '#ffffff', x - 1, g - 10, 9);
+  blockDisc(ctx, '#dfe8f0', x, g - 25, 7.5);
+  blockDisc(ctx, '#ffffff', x - 1, g - 26, 6.5);
+  blockDisc(ctx, '#dfe8f0', x, g - 37, 5.5);
+  blockDisc(ctx, '#ffffff', x - 0.5, g - 37.5, 4.75);
+  ctx.fillStyle = '#14181d';
+  ctx.fillRect(x - 2.5, g - 39, 1.25, 1.25); // eyes
+  ctx.fillRect(x + 1.5, g - 39, 1.25, 1.25);
+  ctx.fillRect(x - 0.5, g - 28, 1.25, 1.25); // buttons
+  ctx.fillRect(x - 0.5, g - 24, 1.25, 1.25);
+  ctx.fillStyle = '#ff9d4d';
+  ctx.fillRect(x, g - 37.5, 5, 1.5); // carrot
+  ctx.fillStyle = '#14181d';
+  ctx.fillRect(x - 6, g - 46, 12, 2); // hat brim
+  ctx.fillRect(x - 4, g - 53, 8, 7);
+  ctx.fillStyle = '#e86a5a';
+  ctx.fillRect(x - 4, g - 48, 8, 1.5); // hat band
+  ctx.fillStyle = '#6b4d2e';
+  for (let i = 0; i < 6; i++) {
+    ctx.fillRect(x - 8 - i * 1.6, g - 27 - i * 1.4, 1.75, 1.25); // stick arms
+    ctx.fillRect(x + 7 + i * 1.6, g - 27 - i * 1.4, 1.75, 1.25);
+  }
+}
+
+function propSaguaro(ctx: Ctx, x: number, g: number, h: number): void {
+  const green = '#4a7a3f';
+  const light = '#6a9a55';
+  const dark = '#355a2e';
+  const arm = (ax: number, ay: number, dir: number, len: number) => {
+    ctx.fillStyle = green;
+    ctx.fillRect(dir > 0 ? ax : ax - 8, ay, 8, 6);
+    ctx.fillRect(dir > 0 ? ax + 4 : ax - 8, ay - len, 6, len + 6);
+    ctx.fillStyle = light;
+    ctx.fillRect(dir > 0 ? ax + 4 : ax - 8, ay - len, 1.5, len);
+  };
+  ctx.fillStyle = green;
+  ctx.fillRect(x - 6, g - h, 12, h);
+  ctx.fillRect(x - 5, g - h - 2, 10, 2);
+  arm(x + 6, g - h * 0.5, 1, h * 0.3);
+  if (h > 50) arm(x - 6, g - h * 0.62, -1, h * 0.22);
+  ctx.fillStyle = dark;
+  for (let rx = x - 3; rx < x + 6; rx += 3) ctx.fillRect(rx, g - h, 0.75, h); // ribs
+  ctx.fillStyle = light;
+  ctx.fillRect(x - 6, g - h, 1.5, h);
+}
+
+function tumbleweed(ctx: Ctx, x: number, g: number): void {
+  const rng = createRng('tumbleweed');
+  ctx.fillStyle = '#a8814e';
+  for (let i = 0; i < 60; i++) {
+    const a = rng.next() * Math.PI * 2;
+    const rr = 3 + rng.next() * 6;
+    ctx.fillRect(q(x + Math.cos(a) * rr), q(g - 9 + Math.sin(a) * rr), 1.5, 0.75);
+  }
+}
+
+function bush(ctx: Ctx, x: number, g: number, r: number): void {
+  blockDisc(ctx, '#3f7a38', x - r * 0.6, g - r * 0.45, r * 0.55);
+  blockDisc(ctx, '#3f7a38', x + r * 0.6, g - r * 0.45, r * 0.55);
+  blockDisc(ctx, '#4f9446', x, g - r * 0.6, r * 0.65);
+  blockDisc(ctx, '#62a554', x - r * 0.25, g - r * 0.9, r * 0.25);
+  ctx.fillStyle = '#ff8fdc';
+  ctx.fillRect(x - r * 0.4, g - r * 0.7, 2, 2); // berries / blossoms
+  ctx.fillRect(x + r * 0.3, g - r * 0.5, 2, 2);
+}
+
+function ventPipe(ctx: Ctx, x: number, g: number, h: number): void {
+  ctx.fillStyle = '#8a9097';
+  ctx.fillRect(x - 3, g - h, 6, h);
+  ctx.fillStyle = '#a8aeb5';
+  ctx.fillRect(x - 3, g - h, 1.5, h);
+  ctx.fillStyle = '#5a6067';
+  ctx.fillRect(x - 5, g - h - 3, 10, 3); // cap
+  ctx.fillRect(x - 4, g - h - 5, 8, 2);
 }
 
 // --- start-screen previews (small cropped scene per environment) ---
@@ -1115,7 +1657,12 @@ export function getEnvironmentPreviewURL(env: EnvironmentDef): string {
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.translate(-cropX, -cropY);
-  const data = current?.id === env.id ? current.data : record(env);
+  const active = current?.id === env.id;
+  const data = active ? current!.data : record(env);
+  drawSky(ctx, env);
+  drawCelestialBody(ctx, env);
+  // previews must not evict the active environment's cached strips
+  drawSceneryStill(ctx, env, cropX, cropX + cropW, active ? sceneryFor(env) : buildScenery(env));
   replay(ctx, data.ops, cropX, cropY, cropX + cropW, cropY + cropH);
   drawWeatherLogical(ctx, env, 1.6); // frozen weather sample (clouds/rain/stars)
   const url = canvas.toDataURL();

@@ -15,8 +15,9 @@ import { createCamera, type Camera } from './camera';
 import { getSprite, initSprites, spriteCacheStats, variantForId } from './sprites';
 import { drawDayNight, drawEnvironment, drawWeather, glowAmount } from './environment';
 import { drawExcavation, drawNightGlow } from './grounding';
+import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawFx, fxSeed } from './fx';
-import { drawAgents, updateAgents } from './agents';
+import { agentDebug, drawAgents, updateAgents } from './agents';
 import { drawReactions } from './reactions';
 
 /** A module being placed (from sidebar) or moved (existing placement). */
@@ -97,9 +98,11 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
       __drawMs: number[];
       __spriteStats: typeof spriteCacheStats;
       __setClock: (seconds: number) => void;
+      __agents: typeof agentDebug;
     };
     w.__drawMs = perfBuf;
     w.__spriteStats = spriteCacheStats;
+    w.__agents = agentDebug;
     // Jump the animation clock (60 = midnight) to inspect night lighting.
     w.__setClock = (seconds: number) => {
       startTime = performance.now() - seconds * 1000;
@@ -199,10 +202,12 @@ function draw(): void {
   // Rooms are dug into the soil (rim + shadow), and leak light at night.
   const visibleRooms = roomPlacements.filter(visible);
   drawExcavation(c, visibleRooms);
+  drawEntranceShaft(c, roomPlacements); // hatch → first room below it
   drawNightGlow(c, visibleRooms, glowAmount(env, t));
 
   for (const p of visibleRooms) drawPlacementSprite(c, p, now);
   drawConnectors(c, roomPlacements);
+  drawEntranceOpening(c, roomPlacements);
   for (const p of decorPlacements) if (visible(p)) drawPlacementSprite(c, p, now);
   // Ambient animation: replay each sprite's cached fx hints (screens flicker,
   // water shimmers, glows breathe) — see render/fx.ts.
@@ -212,7 +217,7 @@ function draw(): void {
     const { fx } = getSprite(def, p.theme, variantForId(p.id));
     if (fx.length > 0) drawFx(c, fx, p.x * ART_CELL, p.y * ART_CELL, t, fxSeed(p.id));
   }
-  updateAgents(roomPlacements, dt);
+  updateAgents(roomPlacements, dt, env);
   drawAgents(c);
   drawReactions(c); // steam/confetti/party lights land in front of everyone
   if (ghost) {

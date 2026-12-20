@@ -4,15 +4,22 @@
  * hatches/shafts — the same connection graph the seam renderer draws is their
  * pathfinding map. Derived from placements (1 per ~2 rooms, max 8), never
  * saved: every base is simply lived-in.
+ *
+ * Once a room is built under the surface hatch, the entrance shaft links it
+ * to a SURFACE node: residents climb up, stroll around outside, pop into the
+ * building's front door for a while ('away'), and come back down.
  */
-import { ART_CELL, allSeams, placementRect, seamPassable } from '../core/grid';
+import { ART_CELL, COLS, allSeams, entranceTarget, placementRect, seamPassable } from '../core/grid';
 import { getDef } from '../core/catalog';
-import type { Placement } from '../core/types';
+import type { EnvironmentDef, Placement } from '../core/types';
+import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
+import { SHAFT_X } from './entrance';
 
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor
 const WALK_SPEED = 110; // world px/s
-const CLIMB_SPEED = 80;
+const CLIMB_SPEED = 120;
 const MAX_AGENTS = 8;
+const SURFACE = '__surface';
 
 interface Door {
   x: number;
@@ -31,6 +38,8 @@ interface RoomNode {
   floorY: number;
   doors: Door[];
   hatches: Hatch[];
+  /** Surface only: x of the building's front door residents can go inside. */
+  houseDoor?: number;
 }
 
 interface Agent {
@@ -38,8 +47,10 @@ interface Agent {
   x: number;
   y: number;
   tx: number;
-  mode: 'idle' | 'walk' | 'climb';
+  mode: 'idle' | 'walk' | 'climb' | 'away';
   pendingDoor: Door | null;
+  /** Walking to the building's front door to go inside. */
+  pendingHouse: boolean;
   pendingHatch: Hatch | null;
   climbToY: number;
   climbToId: string;
@@ -66,7 +77,7 @@ export function startParty(seconds: number): void {
   partyUntil = performance.now() + seconds * 1000;
 }
 
-function buildGraph(placements: Placement[]): void {
+function buildGraph(placements: Placement[], env: EnvironmentDef): void {
   rooms = new Map();
   const walkable = placements.filter((p) => {
     const def = getDef(p.defId);
@@ -100,10 +111,27 @@ function buildGraph(placements: Placement[]): void {
       b.hatches.push({ x, toId: a.id });
     }
   }
+  // The entrance shaft: hatch ⇄ the first room built under it.
+  const target = entranceTarget(walkable);
+  const targetNode = target && rooms.get(target.id);
+  if (targetNode) {
+    const mid = (COLS * ART_CELL) / 2; // the structure stands mid-world
+    const door = structureDoorX(env);
+    rooms.set(SURFACE, {
+      id: SURFACE,
+      left: mid - ART_CELL * 2.5,
+      right: mid + ART_CELL * 2.5,
+      floorY: SURFACE_FLOOR_Y,
+      doors: [],
+      hatches: [{ x: SHAFT_X, toId: targetNode.id }],
+      houseDoor: door ?? undefined,
+    });
+    targetNode.hatches.push({ x: SHAFT_X, toId: SURFACE });
+  }
 }
 
 function spawnAgent(seedIndex: number): Agent {
-  const ids = [...rooms.keys()];
+  const ids = [...rooms.keys()].filter((id) => id !== SURFACE); // born underground
   const room = rooms.get(ids[Math.floor(Math.random() * ids.length)])!;
   const spy = seedIndex % 3 === 0; // every third resident is on duty
   return {
@@ -113,6 +141,7 @@ function spawnAgent(seedIndex: number): Agent {
     tx: 0,
     mode: 'idle',
     pendingDoor: null,
+    pendingHouse: false,
     pendingHatch: null,
     climbToY: 0,
     climbToId: '',
@@ -127,11 +156,11 @@ function spawnAgent(seedIndex: number): Agent {
 }
 
 /** Rebuilds the graph when the base changes; keeps surviving agents in place. */
-function sync(placements: Placement[]): void {
-  const sig = placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
+function sync(placements: Placement[], env: EnvironmentDef): void {
+  const sig = env.id + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
   if (sig === signature) return;
   signature = sig;
-  buildGraph(placements);
+  buildGraph(placements, env);
   if (rooms.size === 0) {
     agents = [];
     return;
@@ -144,6 +173,7 @@ function sync(placements: Placement[]): void {
       // everyone onto their room's floor and let them pick a new errand.
       a.pendingDoor = null;
       a.pendingHatch = null;
+      a.pendingHouse = false;
       a.x = Math.min(room.right, Math.max(room.left, a.x));
       a.y = room.floorY;
       if (a.mode !== 'idle') {
@@ -154,29 +184,53 @@ function sync(placements: Placement[]): void {
     }
     return spawnAgent(Math.floor(Math.random() * 3));
   });
-  const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(rooms.size / 2)));
+  const homes = rooms.size - (rooms.has(SURFACE) ? 1 : 0);
+  const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
   while (agents.length < want) agents.push(spawnAgent(agents.length));
   agents.length = want;
 }
 
-export function updateAgents(placements: Placement[], dt: number): void {
-  sync(placements);
+export function updateAgents(placements: Placement[], dt: number, env: EnvironmentDef): void {
+  sync(placements, env);
   const party = performance.now() < partyUntil;
   for (const a of agents) {
     const room = rooms.get(a.roomId);
     if (!room) continue;
     a.phase += dt * (a.mode === 'walk' ? 9 : a.mode === 'climb' ? 6 : party ? 10 : 1.5);
     if (party && a.mode === 'idle') a.timer = Math.max(a.timer, 0.5); // stay put and dance
-    if (a.mode === 'idle') {
+    if (a.mode === 'away') {
       a.timer -= dt;
       if (a.timer <= 0) {
+        a.mode = 'idle'; // back out the front door
+        a.timer = 0.6 + Math.random() * 1.5;
+      }
+    } else if (a.mode === 'idle') {
+      a.timer -= dt;
+      if (a.timer <= 0) {
+        // Errand weights: residents roam enough that a kid sees them use
+        // doors, shafts and the entrance within a minute of watching.
         const roll = Math.random();
-        if (roll < 0.22 && room.doors.length > 0) {
-          a.pendingDoor = room.doors[Math.floor(Math.random() * room.doors.length)];
-          a.tx = a.pendingDoor.x;
-        } else if (roll < 0.4 && room.hatches.length > 0) {
+        const pickHatch = () => {
           a.pendingHatch = room.hatches[Math.floor(Math.random() * room.hatches.length)];
           a.tx = a.pendingHatch.x;
+        };
+        if (room.id === SURFACE) {
+          if (room.houseDoor !== undefined && roll < 0.4) {
+            a.pendingHouse = true; // pop inside the building for a bit
+            a.tx = room.houseDoor;
+          } else if (roll < 0.7) {
+            pickHatch(); // back down the shaft
+          } else {
+            a.tx = room.left + Math.random() * (room.right - room.left);
+          }
+        } else if (room.hatches.some((h) => h.toId === SURFACE) && roll < 0.2) {
+          a.pendingHatch = room.hatches.find((h) => h.toId === SURFACE)!; // up to the surface
+          a.tx = a.pendingHatch.x;
+        } else if (roll < 0.5 && room.doors.length > 0) {
+          a.pendingDoor = room.doors[Math.floor(Math.random() * room.doors.length)];
+          a.tx = a.pendingDoor.x;
+        } else if (roll < 0.72 && room.hatches.length > 0) {
+          pickHatch();
         } else {
           a.tx = room.left + Math.random() * (room.right - room.left);
         }
@@ -187,6 +241,12 @@ export function updateAgents(placements: Placement[], dt: number): void {
       a.x += WALK_SPEED * dt * a.dir;
       if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
         a.x = a.tx;
+        if (a.pendingHouse) {
+          a.pendingHouse = false;
+          a.mode = 'away';
+          a.timer = 3 + Math.random() * 5;
+          continue;
+        }
         if (a.pendingDoor) {
           const door = a.pendingDoor;
           if (Math.abs(a.y - door.y) > 1) {
@@ -251,6 +311,7 @@ export function updateAgents(placements: Placement[], dt: number): void {
 export function drawAgents(c: CanvasRenderingContext2D): void {
   const party = performance.now() < partyUntil;
   for (const a of agents) {
+    if (a.mode === 'away') continue; // inside the building
     const dancing = party && a.mode !== 'climb';
     const bounce = dancing ? Math.abs(Math.sin(a.phase * 1.6)) * 9 : 0;
     const walkBob = a.mode === 'walk' ? Math.sin(a.phase * 2) * 2 : 0;
@@ -307,4 +368,19 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
 /** How many residents are currently home (for UI/curiosity). */
 export function agentCount(): number {
   return agents.length;
+}
+
+/** Dev probe (?perf): where everyone is, what they're doing, and the graph. */
+export function agentDebug(): {
+  agents: { roomId: string; mode: string }[];
+  rooms: { id: string; doors: string[]; hatches: string[] }[];
+} {
+  return {
+    agents: agents.map((a) => ({ roomId: a.roomId, mode: a.mode })),
+    rooms: [...rooms.values()].map((r) => ({
+      id: r.id,
+      doors: r.doors.map((d) => d.toId),
+      hatches: r.hatches.map((h) => h.toId),
+    })),
+  };
 }

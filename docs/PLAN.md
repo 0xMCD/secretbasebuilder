@@ -209,10 +209,22 @@ saves, challenges) stays untouched.
   `seamPassable` (doors only where floors meet; shafts enterable from any
   floor — residents climb/ride to reach upper doors). `?perf` gains
   `__setClock(s)` to inspect night.
-- [ ] **V2 Surface** — background scenery behind each structure (hills,
-  treelines, skyline) + per-environment props (the cabin's promised pines);
-  the surface hatch becomes a real entrance shaft down to the base,
-  residents come and go through it.
+- [x] **V2 Surface** — sky now drawn live (cheap) so two seamless,
+  repeating parallax scenery strips can sit between sky and world (far +
+  near, sliding at 0.3/0.55 of camera motion; atmospheric haze toward the
+  sky color): rolling hills + neighbors' rooftops, misty pine ridges, leafy
+  forest, snowy peaks, mesas + saguaros, ocean horizon + island + sailboat,
+  far city skyline with beacons. World-locked props flank every structure
+  (the cabin's promised pines, apple tree + picket fences + mailbox, beach
+  umbrella + palm, snowy pines + snowman, saguaros + tumbleweed, bushes,
+  rooftop vents, a second palm). The hatch is a real entrance: a propped-
+  open lid + a timber-lined ladder shaft (render/entrance.ts) that drops
+  to the first room built under it (core/grid: HATCH_COL, entranceTarget —
+  tested), ending in rubble until you build there; its ladder continues
+  down the target room's wall. Residents climb up to a surface node, stroll,
+  pop inside the building's front door for a few seconds, and come back
+  down (errand weights retuned so this is visible within a minute; verified
+  via `?perf` `window.__agents()` sampling).
 - [ ] **V3 Feel** — procedural WebAudio sound (placement thunk, footsteps,
   elevator ding, reaction sounds) with a mute toggle; juice (landing dust
   puff + tiny shake, invalid-spot wobble, removal poof); bigger residents
