@@ -82,3 +82,17 @@ describe('challenge deck', () => {
     for (const ch of CHALLENGES) expect(typeof checkChallenge(ch, [])).toBe('boolean');
   });
 });
+
+describe('connectors are circulation, not rooms', () => {
+  it('hallways and shafts do not count toward room totals or floors', () => {
+    const base = [
+      p('a', 'bedroom_2x1', 0, 8),
+      p('h', 'hallway_3x1', 2, 8),
+      p('e', 'elevator_1x3', 5, 8),
+      p('l', 'ladder_1x2', 6, 10),
+    ];
+    expect(checkCondition({ type: 'minRooms', count: 2 }, base)).toBe(false);
+    expect(checkCondition({ type: 'maxRooms', count: 1 }, base)).toBe(true);
+    expect(checkCondition({ type: 'floors', count: 2 }, base)).toBe(false);
+  });
+});

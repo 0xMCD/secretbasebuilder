@@ -26,6 +26,12 @@ export const VERTICAL_KINDS: Set<string> = new Set(
   KINDS.filter((k) => k.tags.includes('vertical')).map((k) => k.id),
 );
 
+/** Circulation kinds (hallway + the vertical connectors — tagged
+ * "connector"): what auto-connect builds, and not counted as "rooms". */
+export const CONNECTOR_KINDS: Set<string> = new Set(
+  KINDS.filter((k) => k.tags.includes('connector')).map((k) => k.id),
+);
+
 /** Kinds × sizes, expanded. Def id = `${kindId}_${w}x${h}` (public, stable). */
 export const MODULE_DEFS: ModuleDef[] = KINDS.flatMap((kind) =>
   kind.sizes.map((size) => ({

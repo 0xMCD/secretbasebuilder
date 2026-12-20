@@ -14,6 +14,7 @@ import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { EnvironmentPicker } from './EnvironmentPicker';
 import { Inspector } from './Inspector';
+import { DigToast } from './DigToast';
 
 // Restore before first render so returning players skip the start screen.
 loadAutosave();
@@ -108,6 +109,7 @@ export function App() {
             </button>
           </div>
           <Inspector />
+          <DigToast />
         </div>
         <Sidebar canvasRef={canvasRef} />
       </div>

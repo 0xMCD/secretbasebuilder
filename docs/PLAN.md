@@ -304,13 +304,20 @@ saves, challenges) stays untouched.
     cloning the shaft's mid-row wall (also fixes ladder stacks); shafts skip
     the room vignette so segments match. Photo export parks each car at its
     bottom stop.
-  - [ ] **G2 Auto-connect** — when a placed room can't be reached, a pure
-    route-finder (`core/`, tested) picks the cheapest hallway + shaft route
-    to the base and places it as ONE undoable action ("Dug a tunnel to your
-    X · Undo" toast + build animation). On by default; a Settings toggle
-    turns it off, and then stranded rooms get a "can't reach" marker with a
-    one-tap Connect button. Connectors are ordinary placements (residents,
-    challenges, saves just work).
+  - [x] **G2 Auto-connect** — `core/routes.ts` (tested): reachability from
+    the base's anchor (room under the hatch, else the first room) using the
+    shared seam rule, and `planConnection` — Dijkstra over empty cells
+    (hallway vs shaft cells, turn + floor-hatch penalties so shafts stand
+    BESIDE the rooms they serve) → hallway 3/2/1 runs, ladders for 1–2
+    rows, stacked elevator segments for 3+ (one shaft, one car). Plans are
+    verified (fit + reachable) before use. `connectRoom` places them in the
+    room's theme as ONE undo step of their own. `input/autoConnect.ts`:
+    after a room (not a connector) is placed and found stranded, digs a
+    beat later (≤30 cells) with a "🚇 Dug a tunnel to your X · Undo" toast.
+    "🚇 Auto-dig tunnels: On/Off" in the Base menu (per device, default
+    on). Stranded rooms get a bobbing "No way in" tag (after a grace
+    period) and a "🚇 Connect" button in the inspector (any length).
+    Challenge room counts (min/max rooms, floors) now skip connectors.
   - [ ] **G3 Hallway art + junctions** — themed hallway painters (doors,
     signs, lights) so routes read as places; shaft-landing junction look
     (call button, landing door frame) where a hallway meets a shaft.

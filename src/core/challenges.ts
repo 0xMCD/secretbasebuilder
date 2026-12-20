@@ -8,6 +8,7 @@ import challengesJson from '../content/challenges.json';
 import { getDef, KINDS } from './catalog';
 import { allSeams, seamPassable } from './grid';
 import type { Placement } from './types';
+import { isConnectorPlacement } from './routes';
 
 export type Condition =
   | { type: 'hasKind'; kind: string; count?: number }
@@ -79,6 +80,8 @@ function isConnected(rooms: Placement[]): boolean {
 
 export function checkCondition(c: Condition, placements: Placement[]): boolean {
   const rooms = placements.filter(isRoom);
+  // hallways/shafts are circulation, not rooms, for counting conditions
+  const counted = rooms.filter((p) => !isConnectorPlacement(p));
   switch (c.type) {
     case 'hasKind':
       return placements.filter((p) => kindOf(p) === c.kind).length >= (c.count ?? 1);
@@ -91,11 +94,11 @@ export function checkCondition(c: Condition, placements: Placement[]): boolean {
     case 'allSameTheme':
       return rooms.length > 0 && rooms.every((p) => p.theme === c.theme);
     case 'floors':
-      return new Set(rooms.map((p) => p.y)).size >= c.count;
+      return new Set(counted.map((p) => p.y)).size >= c.count;
     case 'minRooms':
-      return rooms.length >= c.count;
+      return counted.length >= c.count;
     case 'maxRooms':
-      return rooms.length > 0 && rooms.length <= c.count;
+      return counted.length > 0 && counted.length <= c.count;
     case 'connected':
       return rooms.length > 0 && isConnected(rooms);
   }

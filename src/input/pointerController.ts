@@ -16,6 +16,7 @@ import { panBy, screenToCell, zoomAt } from '../render/camera';
 import {
   cancelCameraAnim, getCamera, getGhost, getViewSize, requestRedraw, setGhost, zoomToPlacement,
 } from '../render/renderer';
+import { afterPlace } from './autoConnect';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
 const DOUBLE_TAP_MS = 320;
@@ -170,7 +171,9 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       const a = getArmed()!;
       const p = pos(e);
       const cell = armedCell(p.x, p.y);
-      if (cell && placeModule(a.defId, a.theme, cell[0], cell[1])) {
+      const placed = cell ? placeModule(a.defId, a.theme, cell[0], cell[1]) : null;
+      if (placed) {
+        afterPlace(placed);
         recordRecent(a);
         arm(null);
         setGhost(null);

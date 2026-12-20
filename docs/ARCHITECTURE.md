@@ -104,6 +104,13 @@ elevator segments, `core/grid elevatorShafts`), drawn around the residents
 (`drawCarsBack` → agents → `drawCarsFront`) so riders stand inside it. The
 agent graph merges each shaft into one node keyed by its bottom segment.
 
+**Routes & auto-connect (`core/routes.ts`, `input/autoConnect.ts`):**
+`reachableIds`/`strandedIds` (from the anchor room, using `seamPassable`)
+and `planConnection` (cheapest hallway/shaft pieces to join a stranded room,
+verified before returning). `actions.connectRoom` applies a plan as its own
+undo step; the input layer calls it after placements (auto-dig preference in
+localStorage) and the inspector's Connect button calls it on demand.
+
 **Ambient animation (`render/fx.ts`):** painters emit `FxHint`s while they
 paint (a `halo()` is also a breathing glow, a `wallScreen()` also flickers;
 water/lava/fish/sparkle hints are hand-placed). Hints are cached with the

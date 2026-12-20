@@ -2,6 +2,9 @@ import { KINDS, THEMES, getDef } from '../core/catalog';
 import { canPlace } from '../core/grid';
 import { removeModule, resizePlacement, select, setPlacementTheme } from '../core/actions';
 import { useGameState } from './hooks';
+import { strandedIds } from '../core/routes';
+import { digTo } from '../input/autoConnect';
+import { useState } from 'react';
 import { sizeLabel } from './format';
 
 /**
@@ -10,8 +13,10 @@ import { sizeLabel } from './format';
  */
 export function Inspector() {
   const { selectedId, placements } = useGameState();
+  const [noRoute, setNoRoute] = useState<string | null>(null);
   const placement = placements.find((p) => p.id === selectedId);
   if (!placement) return null;
+  const stranded = strandedIds(placements).includes(placement.id);
   const def = getDef(placement.defId);
   const kind = KINDS.find((k) => k.id === def?.kind);
   if (!def || !kind) return null;
@@ -65,6 +70,21 @@ export function Inspector() {
               );
             })}
           </div>
+        </div>
+      )}
+      {stranded && (
+        <div className="inspector-row inspector-stranded">
+          <span>
+            {noRoute === placement.id ? "🚧 No room to dig a tunnel — move it closer?" : '🚧 Nobody can get in here yet'}
+          </span>
+          <button
+            className="btn"
+            onClick={() => {
+              if (!digTo(placement.id)) setNoRoute(placement.id);
+            }}
+          >
+            🚇 Connect
+          </button>
         </div>
       )}
       <div className="inspector-actions">

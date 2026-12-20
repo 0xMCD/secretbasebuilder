@@ -21,6 +21,7 @@ import { getThumbnailURL } from '../render/sprites';
 import { reject } from '../render/juice';
 import { sfx, unlockAudio } from '../audio/sound';
 import { arm, recordRecent, toggleArm } from './armed';
+import { afterPlace } from './autoConnect';
 
 const DRAG_SLOP = 8; // px a press must travel before it's a drag, not a tap
 
@@ -93,7 +94,9 @@ export function beginCatalogDrag(
     if (!cell) return;
     // Placing plays its own landing effects (the renderer sees the new room);
     // a drop that doesn't fit wobbles red with a gentle "nope".
-    if (placeModule(defId, theme, cell[0], cell[1])) {
+    const placed = placeModule(defId, theme, cell[0], cell[1]);
+    if (placed) {
+      afterPlace(placed);
       recordRecent({ defId, theme });
     } else {
       reject(defId, theme, cell[0], cell[1]);

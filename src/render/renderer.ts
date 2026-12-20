@@ -10,6 +10,7 @@ import {
 } from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import { drawCarsBack, drawCarsFront } from './elevators';
+import { strandedIds } from '../core/routes';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
 import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './camera';
@@ -405,6 +406,7 @@ function draw(): void {
   // --- screen space ---
   if (state.placements.length === 0) drawFirstRoomTarget(c, cam, t);
   drawSelection(c, cam);
+  drawStranded(c, cam, now);
   if (state.overlayOn) drawLabels(c, cam);
 }
 
@@ -707,6 +709,60 @@ function drawSelection(c: CanvasRenderingContext2D, cam: Camera): void {
   c.setLineDash([6, 4]);
   c.strokeRect(sx - 2, sy - 2, r.w * ART_CELL * cam.zoom + 4, r.h * ART_CELL * cam.zoom + 4);
   c.setLineDash([]);
+}
+
+/** Stranded rooms (no way in from the base) wear a small "No way in" tag —
+ * after a grace period, so auto-dig gets to connect fresh rooms first. */
+let strandedFor: Placement[] | null = null;
+let strandedList: string[] = [];
+const strandedSince = new Map<string, number>();
+const STRANDED_GRACE_MS = 1400;
+
+function drawStranded(c: CanvasRenderingContext2D, cam: Camera, now: number): void {
+  const { placements } = getState();
+  if (placements !== strandedFor) {
+    strandedFor = placements;
+    strandedList = strandedIds(placements);
+    for (const id of [...strandedSince.keys()]) if (!strandedList.includes(id)) strandedSince.delete(id);
+    for (const id of strandedList) if (!strandedSince.has(id)) strandedSince.set(id, now);
+  }
+  if (strandedList.length === 0) return;
+  c.font = '700 12px system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const id of strandedList) {
+    if (ghost?.moveId === id) continue;
+    const since = strandedSince.get(id) ?? now;
+    if (now - since < STRANDED_GRACE_MS) continue;
+    const p = placements.find((pl) => pl.id === id);
+    const def = p && getDef(p.defId);
+    if (!p || !def) continue;
+    const cx = ((p.x + def.w / 2) * ART_CELL - cam.offsetX) * cam.zoom;
+    const top = (p.y * ART_CELL - cam.offsetY) * cam.zoom;
+    if (cx < -80 || cx > viewW + 80 || top < -40 || top > viewH + 40) continue;
+    const bob = Math.sin(now / 400) * 2;
+    const text = 'No way in';
+    const w = c.measureText(text).width + 34;
+    const y = top + 16 + bob;
+    c.fillStyle = 'rgba(20,14,10,0.88)';
+    c.fillRect(cx - w / 2, y - 11, w, 22);
+    c.fillStyle = '#ff7b2e';
+    c.fillRect(cx - w / 2, y - 11, w, 2);
+    c.fillRect(cx - w / 2, y + 9, w, 2);
+    // little hazard sign
+    c.fillStyle = '#ffd166';
+    c.beginPath();
+    c.moveTo(cx - w / 2 + 14, y - 7);
+    c.lineTo(cx - w / 2 + 21, y + 6);
+    c.lineTo(cx - w / 2 + 7, y + 6);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#14181d';
+    c.fillRect(cx - w / 2 + 13, y - 3, 2, 5);
+    c.fillRect(cx - w / 2 + 13, y + 3, 2, 2);
+    c.fillStyle = '#ffe2c9';
+    c.fillText(text, cx + 9, y + 1);
+  }
 }
 
 function drawLabels(c: CanvasRenderingContext2D, cam: Camera): void {

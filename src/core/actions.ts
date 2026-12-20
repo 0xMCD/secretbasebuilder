@@ -7,6 +7,7 @@ import { getDef, getEnvironment, getTheme } from './catalog';
 import { canPlace } from './grid';
 import { getState, resetState, setState } from './store';
 import { recordUndo, resetUndo } from './undo';
+import { planConnection } from './routes';
 
 let uidCounter = 0;
 function uid(): string {
@@ -28,6 +29,24 @@ export function placeModule(
   const placement: Placement = { id: uid(), defId, theme, x, y };
   setState({ placements: [...placements, placement], selectedId: placement.id });
   return placement;
+}
+
+/**
+ * Builds connector pieces (hallways / ladders / elevators, in the room's
+ * theme) so residents can reach room `id` — ONE undo step of its own, so
+ * "Undo" removes just the tunnel. Returns the new pieces, or null if the room
+ * is already reachable or no route fits (within `maxCells`).
+ */
+export function connectRoom(id: string, maxCells = Infinity): Placement[] | null {
+  const { placements } = getState();
+  const room = placements.find((p) => p.id === id);
+  if (!room) return null;
+  const plan = planConnection(placements, id, maxCells);
+  if (!plan || plan.length === 0) return null;
+  recordUndo();
+  const pieces: Placement[] = plan.map((pc) => ({ id: uid(), defId: pc.defId, theme: room.theme, x: pc.x, y: pc.y }));
+  setState({ placements: [...placements, ...pieces] });
+  return pieces;
 }
 
 /** Moves an existing placement. Returns false if the target spot is invalid. */
