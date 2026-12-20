@@ -1,18 +1,24 @@
 /**
  * Canvas gestures via Pointer Events (mouse + touch unified):
  *   drag empty space → pan · drag a placed module → move it · tap → select
- *   wheel / two-finger pinch → zoom
+ *   tap with a catalog card ARMED → place it there (tap-tap placement)
+ *   double-tap a room → glide in to it · wheel / two-finger pinch → zoom
  */
 import { placementAt } from '../core/grid';
+import { getDef } from '../core/catalog';
 import { getState } from '../core/store';
-import { moveModule, select } from '../core/actions';
+import { moveModule, placeModule, select } from '../core/actions';
+import { arm, getArmed, onArmedChange, recordRecent } from './armed';
 import { triggerReaction } from '../render/reactions';
 import { reject } from '../render/juice';
 import { sfx, unlockAudio } from '../audio/sound';
 import { panBy, screenToCell, zoomAt } from '../render/camera';
-import { getCamera, getGhost, getViewSize, requestRedraw, setGhost } from '../render/renderer';
+import {
+  cancelCameraAnim, getCamera, getGhost, getViewSize, requestRedraw, setGhost, zoomToPlacement,
+} from '../render/renderer';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
+const DOUBLE_TAP_MS = 320;
 
 interface PointerInfo {
   x: number;
@@ -29,6 +35,29 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   let grabDx = 0; // grab offset in cells, keeps the module under the finger
   let grabDy = 0;
   let pinchDist = 0;
+  let lastTap = { at: 0, id: '' as string | null };
+
+  /** Armed card footprint centered on a screen point (same rule as dragging). */
+  const armedCell = (sx: number, sy: number): [number, number] | null => {
+    const a = getArmed();
+    const def = a && getDef(a.defId);
+    if (!def) return null;
+    const [cx, cy] = screenToCell(getCamera(), sx, sy);
+    return [cx - Math.floor((def.w - 1) / 2), cy - Math.floor((def.h - 1) / 2)];
+  };
+
+  /** Mouse/pen hovering with a card armed: preview where it would land. */
+  const hoverGhost = (p: PointerInfo) => {
+    const a = getArmed();
+    const cell = armedCell(p.x, p.y);
+    if (a && cell) setGhost({ defId: a.defId, theme: a.theme, cx: cell[0], cy: cell[1] });
+  };
+  const clearHoverGhost = () => {
+    if (pointers.size === 0 && !getGhost()?.moveId) setGhost(null);
+  };
+  const offArmed = onArmedChange(() => {
+    if (!getArmed()) clearHoverGhost();
+  });
 
   const pos = (e: PointerEvent): PointerInfo => {
     const rect = canvas.getBoundingClientRect();
@@ -37,6 +66,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
 
   const onDown = (e: PointerEvent) => {
     unlockAudio(); // browsers only allow audio after a user gesture
+    cancelCameraAnim();
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, pos(e));
     if (pointers.size === 2) {
@@ -63,7 +93,10 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   };
 
   const onMove = (e: PointerEvent) => {
-    if (!pointers.has(e.pointerId)) return;
+    if (!pointers.has(e.pointerId)) {
+      if (e.pointerType !== 'touch' && pointers.size === 0) hoverGhost(pos(e));
+      return;
+    }
     const prev = pointers.get(e.pointerId)!;
     const p = pos(e);
     pointers.set(e.pointerId, p);
@@ -96,6 +129,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
         }
       } else {
         mode = 'pan';
+        if (!getGhost()?.moveId) setGhost(null); // hide the armed hover preview while panning
       }
     }
 
@@ -129,22 +163,52 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
         select(g.moveId);
       }
       setGhost(null);
+    } else if (e.type === 'pointercancel') {
+      // the browser took the gesture: never place or select on a cancel
+    } else if (!movedPastSlop && getArmed()) {
+      // Tap-tap placement: a card is armed, so this tap drops it here.
+      const a = getArmed()!;
+      const p = pos(e);
+      const cell = armedCell(p.x, p.y);
+      if (cell && placeModule(a.defId, a.theme, cell[0], cell[1])) {
+        recordRecent(a);
+        arm(null);
+        setGhost(null);
+      } else if (cell) {
+        reject(a.defId, a.theme, cell[0], cell[1]); // stays armed: try another spot
+        sfx.invalid();
+      }
     } else if (!movedPastSlop) {
       // Tap: select module under pointer, or clear selection — and if the
       // module has a tap reaction (rocket test-fire, disco party, feeding
-      // time, bounce show), set it off.
+      // time, bounce show), set it off. A quick second tap on the same room
+      // glides the camera in to it.
+      const now = performance.now();
+      const placement = movingId ? getState().placements.find((p) => p.id === movingId) : undefined;
+      const isDouble = !!placement && lastTap.id === movingId && now - lastTap.at < DOUBLE_TAP_MS;
+      lastTap = isDouble ? { at: 0, id: null } : { at: now, id: movingId };
       select(movingId);
-      if (movingId) {
-        sfx.tap();
-        triggerReaction(getState().placements.find((p) => p.id === movingId));
+      if (placement) {
+        if (isDouble) {
+          zoomToPlacement(placement);
+        } else {
+          sfx.tap();
+          triggerReaction(placement);
+        }
       }
     }
     mode = 'idle';
     movingId = null;
+    if (e.pointerType !== 'touch') hoverGhost(pos(e));
+  };
+
+  const onLeave = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') clearHoverGhost();
   };
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    cancelCameraAnim();
     const rect = canvas.getBoundingClientRect();
     const { w, h } = getViewSize();
     const factor = Math.pow(1.0015, -e.deltaY);
@@ -156,6 +220,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.style.touchAction = 'none'; // we own all gestures
 
@@ -164,6 +229,8 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerup', onUp);
     canvas.removeEventListener('pointercancel', onUp);
+    canvas.removeEventListener('pointerleave', onLeave);
     canvas.removeEventListener('wheel', onWheel);
+    offArmed();
   };
 }

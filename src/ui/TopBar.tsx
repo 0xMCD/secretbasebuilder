@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ENVIRONMENTS } from '../core/catalog';
 import { setBaseName, setEnvironment, setOverlay, startOver } from '../core/actions';
 import { getState } from '../core/store';
@@ -21,6 +21,29 @@ export function TopBar() {
   // (clipboard access can be blocked in sandboxed iframes).
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'show'>('idle');
   const [shareLink, setShareLink] = useState('');
+  // File/share actions live in one "Base" menu so the bar never wraps.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+  const empty = state.placements.length === 0;
+  const menuItem = (run: () => void) => () => {
+    setMenuOpen(false);
+    run();
+  };
 
   const onShare = async () => {
     // Badges are earned, not shared — strip them from the share code.
@@ -76,7 +99,7 @@ export function TopBar() {
         onClick={() => setOverlay(!state.overlayOn)}
         title="Show room names"
       >
-        🏷 Labels
+        🏷<span className="btn-label"> Labels</span>
       </button>
       <button className="btn" onClick={undo} disabled={!canUndo()} title="Undo (Ctrl+Z)">
         ↩
@@ -96,28 +119,37 @@ export function TopBar() {
       >
         {muted ? '🔇' : '🔊'}
       </button>
-      <button
-        className="btn"
-        onClick={() => void onShare()}
-        disabled={state.placements.length === 0}
-        title="Copy a link that opens this exact base"
-      >
-        {shareState === 'copied' ? '✓ Copied!' : '🔗 Share'}
-      </button>
-      <button
-        className="btn"
-        onClick={downloadSnapshot}
-        disabled={state.placements.length === 0}
-        title="Download a picture of your base to save or print"
-      >
-        📸 Photo
-      </button>
-      <button className="btn" onClick={exportBase} title="Download this base as a file">
-        ⬇ Save file
-      </button>
-      <button className="btn" onClick={() => fileRef.current?.click()} title="Load a base file">
-        ⬆ Load
-      </button>
+      <div className="menu-wrap" ref={menuRef}>
+        <button
+          className={menuOpen ? 'btn active' : 'btn'}
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title="Share, photo, save and load"
+        >
+          {shareState === 'copied' ? '✓ Link copied!' : '📁 Base ▾'}
+        </button>
+        {menuOpen && (
+          <div className="menu" role="menu">
+            <button className="menu-item" role="menuitem" disabled={empty} onClick={menuItem(() => void onShare())}>
+              🔗 Share link <small>opens this exact base</small>
+            </button>
+            <button className="menu-item" role="menuitem" disabled={empty} onClick={menuItem(downloadSnapshot)}>
+              📸 Photo <small>a picture to save or print</small>
+            </button>
+            <button className="menu-item" role="menuitem" onClick={menuItem(exportBase)}>
+              ⬇ Save file <small>download your base</small>
+            </button>
+            <button className="menu-item" role="menuitem" onClick={menuItem(() => fileRef.current?.click())}>
+              ⬆ Load file <small>open a saved base</small>
+            </button>
+            <div className="menu-sep" />
+            <button className="menu-item danger" role="menuitem" onClick={menuItem(() => setConfirmingClear(true))}>
+              🗑 Start over
+            </button>
+          </div>
+        )}
+      </div>
       <input
         ref={fileRef}
         type="file"
@@ -128,9 +160,6 @@ export function TopBar() {
           e.target.value = '';
         }}
       />
-      <button className="btn danger" onClick={() => setConfirmingClear(true)}>
-        🗑 Clear
-      </button>
       {shareState === 'show' && (
         <div className="confirm-backdrop" onClick={() => setShareState('idle')}>
           <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>

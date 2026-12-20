@@ -44,7 +44,8 @@ export function ChallengesButton() {
   return (
     <>
       <button className="btn" onClick={() => setOpen(true)} title="Building challenges — earn badges!">
-        🎯 Challenges{earned > 0 ? ` ${earned}/${CHALLENGES.length}` : ''}
+        🎯<span className="btn-label"> Challenges</span>
+        {earned > 0 ? ` ${earned}/${CHALLENGES.length}` : ''}
       </button>
       {toast && (
         <div className="challenge-toast" onClick={() => setToast(null)}>

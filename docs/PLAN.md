@@ -239,11 +239,19 @@ saves, challenges) stays untouched.
   Residents 25% bigger with a dark outline, two-frame walk/climb (planted
   + swung legs, swinging arms), shoes, hands, rosy cheeks. Verified by
   counting synthesized voices in-page (mute → zero) + mid-effect shots.
-- [ ] **V4 Controls & UI** — placement by tap-tap OR drag (both always
-  work); top bar consolidated (Save/Load/Share/Photo menu, no wrapping at
-  laptop widths); camera: fit-whole-base button, double-tap zoom to a room,
-  smooth zoom; first run: glowing "drop a room here" target under the
-  hatch; catalog: bigger thumbnails, category icons, recently-used row.
+- [x] **V4 Controls & UI** — placement by tap-tap OR drag (both always
+  work): tap a card/recent tile to arm it (gold highlight + "Tap a spot to
+  place X ✕" banner, Esc disarms, mouse hover shows the ghost), tap the
+  base to drop it; misses wobble red and stay armed. Top bar: Share/Photo/
+  Save/Load/Start over folded into one "📁 Base ▾" menu — one row at
+  1280px, a tidy two rows on phones. Camera: floating + / − / ⤢ (fit whole
+  base) buttons and double-tap-a-room zoom, all smooth eased tweens
+  (log-space zoom; any gesture cancels). First run: pulsing marching-ants
+  "Drop a room here!" target under the hatch. Catalog: 60px thumbnails,
+  8 icon category chips (All/Home/Fun/Sports/Stash/Halls/Spy/Decor)
+  replacing the dropdown, persisted recently-used row. Verified in
+  Chromium at 1280×800 and iPhone 13 (touch tap-tap, drag, invalid tap,
+  Esc, double-tap, fit, menu, chips).
 
 ## Phase P4 — Play value (toys, prompts, audiences — NO economy/resources)
 

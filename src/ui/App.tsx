@@ -4,10 +4,12 @@ import { getState } from '../core/store';
 import type { SaveFileV2 } from '../core/types';
 import { redo, undo } from '../core/undo';
 import { attachPointerController } from '../input/pointerController';
-import { initRenderer } from '../render/renderer';
+import { fitWholeBase, initRenderer, zoomBy } from '../render/renderer';
+import { arm } from '../input/armed';
+import { getDef } from '../core/catalog';
 import { deserialize, loadAutosave, startAutosave } from '../persistence/save';
 import { decodeShare, shareCodeFromHash } from '../persistence/share';
-import { useGameState } from './hooks';
+import { useArmed, useGameState } from './hooks';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { EnvironmentPicker } from './EnvironmentPicker';
@@ -18,6 +20,8 @@ loadAutosave();
 
 export function App() {
   const state = useGameState();
+  const armed = useArmed();
+  const armedDef = armed ? getDef(armed.defId) : undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // A base arriving via share link, awaiting the player's OK to replace theirs.
   const [pendingShare, setPendingShare] = useState<SaveFileV2 | null>(null);
@@ -48,7 +52,9 @@ export function App() {
 
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && getState().selectedId) {
+      if (e.key === 'Escape') {
+        arm(null);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && getState().selectedId) {
         removeModule(getState().selectedId!);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -75,9 +81,32 @@ export function App() {
       <div className="main">
         <div className="canvas-wrap">
           <canvas ref={canvasRef} className="world" />
-          {state.placements.length === 0 && !state.needsEnvironmentPick && (
-            <div className="hint">Drag a room from the catalog into the dirt to start building!</div>
+          {armedDef ? (
+            <div className="armed-banner" role="status">
+              <span>
+                Tap a spot to place <b>{armedDef.name}</b>
+              </span>
+              <button className="armed-cancel" onClick={() => arm(null)} aria-label="Stop placing">
+                ✕
+              </button>
+            </div>
+          ) : (
+            state.placements.length === 0 &&
+            !state.needsEnvironmentPick && (
+              <div className="hint">Tap a room card, then tap the glowing spot — or drag it in!</div>
+            )
           )}
+          <div className="cam-controls">
+            <button className="cam-btn" onClick={() => zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">
+              +
+            </button>
+            <button className="cam-btn" onClick={() => zoomBy(1 / 1.5)} title="Zoom out" aria-label="Zoom out">
+              −
+            </button>
+            <button className="cam-btn" onClick={fitWholeBase} title="See the whole base" aria-label="See the whole base">
+              ⤢
+            </button>
+          </div>
           <Inspector />
         </div>
         <Sidebar canvasRef={canvasRef} />
@@ -89,7 +118,7 @@ export function App() {
             <div className="confirm-title">Open shared base?</div>
             <p className="confirm-text">
               Someone sent you “{pendingShare.baseName}” ({pendingShare.placements.length} rooms).
-              Opening it replaces your current base — use ⬇ Save file first if you want to keep
+              Opening it replaces your current base — use 📁 Base → Save file first if you want to keep
               yours.
             </p>
             <div className="confirm-actions">

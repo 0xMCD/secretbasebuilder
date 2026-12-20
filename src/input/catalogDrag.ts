@@ -1,7 +1,10 @@
 /**
  * Custom drag-from-sidebar (HTML5 drag-and-drop doesn't work on touch).
- * A floating thumbnail follows the pointer; over the canvas it becomes a
+ * A press on a card becomes a DRAG once the pointer travels past a small
+ * slop: a floating thumbnail follows it; over the canvas it becomes a
  * grid-snapped ghost; releasing places the module (centered on the pointer).
+ * A press released WITHOUT travelling is a TAP: it arms the card for
+ * tap-tap placement instead (input/armed.ts) — both styles always work.
  *
  * Touch coexistence: cards use `touch-action: pan-y` (pan-x in the phone
  * bottom-sheet), so scrolling the list stays a native browser gesture. When
@@ -17,6 +20,9 @@ import { getCamera, setGhost } from '../render/renderer';
 import { getThumbnailURL } from '../render/sprites';
 import { reject } from '../render/juice';
 import { sfx, unlockAudio } from '../audio/sound';
+import { arm, recordRecent, toggleArm } from './armed';
+
+const DRAG_SLOP = 8; // px a press must travel before it's a drag, not a tap
 
 export function beginCatalogDrag(
   defId: DefId,
@@ -28,12 +34,15 @@ export function beginCatalogDrag(
   if (!def) return;
   e.preventDefault();
   unlockAudio();
+  const startX = e.clientX;
+  const startY = e.clientY;
+  let dragging = false;
 
   // Floating preview that follows the pointer until it's over the canvas.
   const preview = document.createElement('img');
   preview.src = getThumbnailURL(def, theme);
   preview.style.cssText =
-    'position:fixed;pointer-events:none;z-index:1000;opacity:0.85;image-rendering:pixelated;height:40px;transform:translate(-50%,-50%);';
+    'position:fixed;pointer-events:none;z-index:1000;opacity:0.85;height:48px;transform:translate(-50%,-50%);display:none;';
   document.body.appendChild(preview);
 
   const cellFor = (ev: PointerEvent): [number, number] | null => {
@@ -47,6 +56,11 @@ export function beginCatalogDrag(
   };
 
   const onMove = (ev: PointerEvent) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_SLOP) return;
+      dragging = true;
+      arm(null); // a drag supersedes any armed card
+    }
     preview.style.left = `${ev.clientX}px`;
     preview.style.top = `${ev.clientY}px`;
     const cell = cellFor(ev);
@@ -68,11 +82,20 @@ export function beginCatalogDrag(
   };
 
   const onUp = (ev: PointerEvent) => {
-    const cell = cellFor(ev);
     cleanup();
+    if (!dragging) {
+      // a tap: arm this card for tap-tap placement (tap again to disarm)
+      toggleArm({ defId, theme });
+      sfx.tap();
+      return;
+    }
+    const cell = cellFor(ev);
+    if (!cell) return;
     // Placing plays its own landing effects (the renderer sees the new room);
     // a drop that doesn't fit wobbles red with a gentle "nope".
-    if (cell && !placeModule(defId, theme, cell[0], cell[1])) {
+    if (placeModule(defId, theme, cell[0], cell[1])) {
+      recordRecent({ defId, theme });
+    } else {
       reject(defId, theme, cell[0], cell[1]);
       sfx.invalid();
     }

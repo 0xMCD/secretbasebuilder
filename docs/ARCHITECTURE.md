@@ -149,8 +149,24 @@ inside the visible rect. `core/` never touches audio.
 
 A single pointer controller on the canvas plus custom drag initiation from
 sidebar cards. Gestures: drag empty space = pan; wheel/pinch = zoom to pointer;
-drag a placed module = move it; tap = select; drag from sidebar card = place
-with ghost preview. All via Pointer Events + `setPointerCapture`.
+drag a placed module = move it; tap = select (+ tap reaction); double-tap a
+room = glide in to it. All via Pointer Events + `setPointerCapture`.
+
+Placement has TWO styles and both always work:
+- **Drag** a catalog card (or a recently-used tile) into the base — ghost
+  preview follows the pointer once it travels past an 8px slop.
+- **Tap-tap**: a press released without travel ARMS the card
+  (`input/armed.ts`; tap again or Esc/✕ to disarm). The next canvas tap
+  places it, footprint centered on the tapped cell like a drop. A bad spot
+  wobbles red and stays armed; a good one disarms. Mouse/pen hovering
+  shows the ghost while armed.
+Successful placements from either style feed the persisted recently-used
+row (`secret-base-builder:recent`, UI-only, not in the save file).
+
+Camera moves from buttons (zoom ±, fit whole base) and double-tap are
+animated tweens in the renderer (`animateCamera`, log-space zoom, ease-out);
+any direct gesture cancels a tween. With an empty base the renderer draws a
+pulsing "Drop a room here!" target under the hatch (`FIRST_TARGET`).
 
 ## Testing & validation
 

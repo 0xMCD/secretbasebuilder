@@ -4,8 +4,20 @@ import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
 import { getThumbnailURL } from '../render/sprites';
 import { sizeLabel } from './format';
+import { useArmed, useRecent } from './hooks';
 
 type SortKey = 'name' | 'size' | 'category';
+
+/** Category chips: icon + a short kid-friendly label (full name on hover). */
+const CATEGORY_CHIP: Record<string, [icon: string, label: string]> = {
+  living: ['🛏️', 'Home'],
+  fun: ['🎮', 'Fun'],
+  sports: ['⚽', 'Sports'],
+  utility: ['💎', 'Stash'],
+  infrastructure: ['🪜', 'Halls'],
+  ops: ['🕵️', 'Spy'],
+  decor: ['🪴', 'Decor'],
+};
 
 const RARITY_LABEL: Record<string, string> = {
   common: '○ common',
@@ -17,7 +29,8 @@ const RARITY_LABEL: Record<string, string> = {
  * One card per module KIND with two compact dropdowns: STYLE (the 5 themes,
  * thumbnail restyles live) and SIZE (the kind's size tiers). Native selects
  * keep the card slim and get free full-screen pickers on touch devices.
- * Flow: pick the size and style you want, then drag the card in.
+ * Flow: pick the size and style you want, then TAP the card and tap a spot
+ * in the base — or drag the card in. Both always work.
  */
 export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement> }) {
   const [search, setSearch] = useState('');
@@ -26,6 +39,8 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
   const [sizeChoice, setSizeChoice] = useState<Record<string, string>>({});
   // Style per kind. Cards start on varied styles so the mix shows off.
   const [styleChoice, setStyleChoice] = useState<Record<string, string>>({});
+  const armed = useArmed();
+  const recent = useRecent();
 
   const kinds = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -54,22 +69,64 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className="filter-row">
-          <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-            <option value="all">All categories</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
-            <option value="name">A → Z</option>
-            <option value="category">By category</option>
-            <option value="size">By size</option>
-          </select>
-        </div>
+        <select
+          className="sort-select"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortKey)}
+          aria-label="Sort"
+        >
+          <option value="name">A → Z</option>
+          <option value="category">By type</option>
+          <option value="size">By size</option>
+        </select>
       </div>
+      <div className="cat-chips" role="tablist" aria-label="Category">
+        <button
+          className={category === 'all' ? 'cat-chip active' : 'cat-chip'}
+          onClick={() => setCategory('all')}
+          role="tab"
+          aria-selected={category === 'all'}
+          title="Everything"
+        >
+          <span className="cat-icon">✨</span>
+          <span className="cat-name">All</span>
+        </button>
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.id}
+            className={category === c.id ? 'cat-chip active' : 'cat-chip'}
+            onClick={() => setCategory(category === c.id ? 'all' : c.id)}
+            role="tab"
+            aria-selected={category === c.id}
+            title={c.name}
+          >
+            <span className="cat-icon">{CATEGORY_CHIP[c.id]?.[0] ?? '📦'}</span>
+            <span className="cat-name">{CATEGORY_CHIP[c.id]?.[1] ?? c.name}</span>
+          </button>
+        ))}
+      </div>
+      {recent.length > 0 && (
+        <div className="recent-row" aria-label="Recently used">
+          <span className="recent-label">Recent</span>
+          {recent.map((r) => {
+            const def = getDef(r.defId);
+            if (!def) return null;
+            const isArmed = armed?.defId === r.defId && armed.theme === r.theme;
+            return (
+              <button
+                key={`${r.defId}/${r.theme}`}
+                className={isArmed ? 'recent-tile armed' : 'recent-tile'}
+                title={`${def.name} — tap, then tap a spot (or drag it in)`}
+                onPointerDown={(e) => {
+                  if (canvasRef.current) beginCatalogDrag(r.defId, r.theme, e.nativeEvent, canvasRef.current);
+                }}
+              >
+                <img src={getThumbnailURL(def, r.theme)} alt={def.name} draggable={false} />
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="card-list">
         {kinds.map((kind, i) => (
           <div key={kind.id} className="card-slot">
@@ -83,6 +140,8 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
               onChooseStyle={(themeId) => setStyleChoice((s) => ({ ...s, [kind.id]: themeId }))}
               onChooseSize={(defId) => setSizeChoice((s) => ({ ...s, [kind.id]: defId }))}
               canvasRef={canvasRef}
+              armedDefId={armed?.defId}
+              armedTheme={armed?.theme}
             />
           </div>
         ))}
@@ -99,7 +158,11 @@ function KindCard({
   onChooseStyle,
   onChooseSize,
   canvasRef,
+  armedDefId,
+  armedTheme,
 }: {
+  armedDefId?: string;
+  armedTheme?: string;
   kind: KindDef;
   themeId: string;
   defId: string;
@@ -111,10 +174,11 @@ function KindCard({
   const def = getDef(defId)!;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
   const decorClass = kind.layer === 'decor' ? ' card-decor' : '';
+  const armedClass = armedDefId === def.id && armedTheme === theme.id ? ' armed' : '';
   return (
     <div
-      className={`card rarity-${kind.rarity}${decorClass}`}
-      title={`${kind.blurb} — drag me into the base!`}
+      className={`card rarity-${kind.rarity}${decorClass}${armedClass}`}
+      title={`${kind.blurb} — tap me, then tap a spot (or drag me in)!`}
     >
       <div
         className="card-drag-zone"
@@ -128,6 +192,7 @@ function KindCard({
           <div className="card-meta">
             <span className={`rarity ${kind.rarity}`}>{RARITY_LABEL[kind.rarity]}</span>
           </div>
+          {armedClass && <div className="card-armed-tag">👆 Tap a spot!</div>}
         </div>
       </div>
       <div className="card-controls">

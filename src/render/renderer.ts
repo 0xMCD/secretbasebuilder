@@ -6,12 +6,12 @@
  * ghost preview → grid hint → selection → label overlay.
  */
 import {
-  ART_CELL, COLS, GROUND_ROW, ROWS, allSeams, canPlace, placementRect, seamPassable,
+  ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, canPlace, placementRect, seamPassable,
 } from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
-import { createCamera, type Camera } from './camera';
+import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './camera';
 import { getSprite, initSprites, spriteCacheStats, variantForId } from './sprites';
 import { drawDayNight, drawEnvironment, drawWeather, glowAmount } from './environment';
 import { drawExcavation, drawNightGlow } from './grounding';
@@ -128,6 +128,94 @@ export function getGhost(): Ghost | null {
   return ghost;
 }
 
+// --- smooth camera moves (zoom buttons, fit-whole-base, double-tap a room) ---
+
+interface CameraAnim {
+  from: { cx: number; cy: number; zoom: number };
+  to: { cx: number; cy: number; zoom: number };
+  start: number;
+  ms: number;
+}
+let cameraAnim: CameraAnim | null = null;
+
+/**
+ * Glide the camera so world point (cx, cy) is centered at `zoom`. Zoom is
+ * interpolated in log space so zooming in and out feel equally even.
+ */
+export function animateCamera(cx: number, cy: number, zoom: number, ms = 380): void {
+  if (!camera) return;
+  const cam = camera;
+  cameraAnim = {
+    from: { cx: cam.offsetX + viewW / cam.zoom / 2, cy: cam.offsetY + viewH / cam.zoom / 2, zoom: cam.zoom },
+    to: { cx, cy, zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)) },
+    start: performance.now(),
+    ms,
+  };
+}
+
+/** Any direct user gesture (pan, pinch, wheel) takes the camera back. */
+export function cancelCameraAnim(): void {
+  cameraAnim = null;
+}
+
+/** Zoom in/out around the view center, animated. */
+export function zoomBy(factor: number): void {
+  if (!camera) return;
+  const base = cameraAnim ? cameraAnim.to : null;
+  const cam = camera;
+  const cx = base?.cx ?? cam.offsetX + viewW / cam.zoom / 2;
+  const cy = base?.cy ?? cam.offsetY + viewH / cam.zoom / 2;
+  animateCamera(cx, cy, (base?.zoom ?? cam.zoom) * factor);
+}
+
+/** Frame a world rect (art px) with some breathing room. */
+export function frameRect(x: number, y: number, w: number, h: number, pad = 1.25, maxZoom = MAX_ZOOM): void {
+  if (viewW === 0 || viewH === 0) return;
+  const zoom = Math.min(maxZoom, viewW / (w * pad), viewH / (h * pad));
+  animateCamera(x + w / 2, y + h / 2, zoom);
+}
+
+/** Fit every room (and the hatch on the surface above) on screen. */
+export function fitWholeBase(): void {
+  const placements = getState().placements;
+  // Always include the hatch + a slice of surface so the base reads in context.
+  let x0 = (HATCH_COL - 1) * ART_CELL;
+  let x1 = (HATCH_COL + 2) * ART_CELL;
+  let y0 = (GROUND_ROW - 1.5) * ART_CELL;
+  let y1 = (GROUND_ROW + 2) * ART_CELL;
+  for (const p of placements) {
+    const r = placementRect(p);
+    if (!r) continue;
+    x0 = Math.min(x0, r.x * ART_CELL);
+    x1 = Math.max(x1, (r.x + r.w) * ART_CELL);
+    y0 = Math.min(y0, r.y * ART_CELL);
+    y1 = Math.max(y1, (r.y + r.h) * ART_CELL);
+  }
+  frameRect(x0, y0, x1 - x0, y1 - y0, 1.15, 0.6);
+}
+
+/** Double-tap a room: glide in until it fills most of the view. */
+export function zoomToPlacement(p: Placement): void {
+  const r = placementRect(p);
+  if (!r) return;
+  frameRect(r.x * ART_CELL, r.y * ART_CELL, r.w * ART_CELL, r.h * ART_CELL, 1.5, 1.2);
+}
+
+function stepCameraAnim(now: number): void {
+  if (!cameraAnim || !camera) return;
+  const a = cameraAnim;
+  const e = Math.min(1, (now - a.start) / a.ms);
+  const k = 1 - Math.pow(1 - e, 3); // ease-out cubic
+  const zoom = Math.exp(Math.log(a.from.zoom) + (Math.log(a.to.zoom) - Math.log(a.from.zoom)) * k);
+  const cx = a.from.cx + (a.to.cx - a.from.cx) * k;
+  const cy = a.from.cy + (a.to.cy - a.from.cy) * k;
+  camera.zoom = zoom;
+  camera.offsetX = cx - viewW / zoom / 2;
+  camera.offsetY = cy - viewH / zoom / 2;
+  clampCamera(camera, viewW, viewH);
+  if (e >= 1) cameraAnim = null;
+}
+
 export function initRenderer(el: HTMLCanvasElement): () => void {
   canvas = el;
   ctx = el.getContext('2d')!;
@@ -205,6 +293,7 @@ function draw(): void {
   lastFrame = now;
 
   diffPlacements(state.placements, env, now);
+  stepCameraAnim(now);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.imageSmoothingEnabled = false;
@@ -298,6 +387,7 @@ function draw(): void {
   c.restore();
 
   // --- screen space ---
+  if (state.placements.length === 0) drawFirstRoomTarget(c, cam, t);
   drawSelection(c, cam);
   if (state.overlayOn) drawLabels(c, cam);
 }
@@ -516,6 +606,47 @@ function drawGridHint(c: CanvasRenderingContext2D): void {
   }
   c.fillStyle = 'rgba(61,255,122,0.25)';
   c.fillRect(0, GROUND_ROW * ART_CELL, COLS * ART_CELL, 2);
+}
+
+/**
+ * First run: a glowing, breathing "drop a room here" spot right under the
+ * hatch, so a brand-new builder knows exactly where to start.
+ */
+export const FIRST_TARGET = { x: HATCH_COL - 1, y: GROUND_ROW, w: 3, h: 1 };
+
+function drawFirstRoomTarget(c: CanvasRenderingContext2D, cam: Camera, t: number): void {
+  const { x, y, w, h } = FIRST_TARGET;
+  const sx = (x * ART_CELL - cam.offsetX) * cam.zoom;
+  const sy = (y * ART_CELL - cam.offsetY) * cam.zoom;
+  const sw = w * ART_CELL * cam.zoom;
+  const sh = h * ART_CELL * cam.zoom;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+  c.save();
+  c.fillStyle = `rgba(255,209,102,${0.1 + 0.1 * pulse})`;
+  c.fillRect(sx, sy, sw, sh);
+  c.shadowColor = '#ffd166';
+  c.shadowBlur = 10 + 14 * pulse;
+  c.strokeStyle = `rgba(255,209,102,${0.7 + 0.3 * pulse})`;
+  c.lineWidth = 3;
+  c.setLineDash([12, 8]);
+  c.lineDashOffset = -t * 30; // marching ants
+  c.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
+  c.setLineDash([]);
+  c.shadowBlur = 0;
+  const size = Math.max(13, Math.min(22, sh * 0.16));
+  c.font = `800 ${size}px system-ui, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const label = 'Drop a room here!';
+  const bob = Math.sin(t * 3.2) * 3;
+  const lx = sx + sw / 2;
+  const ly = sy + sh / 2 + bob;
+  c.lineWidth = 5;
+  c.strokeStyle = 'rgba(12,16,22,0.85)';
+  c.strokeText(label, lx, ly);
+  c.fillStyle = '#ffe7a8';
+  c.fillText(label, lx, ly);
+  c.restore();
 }
 
 function drawSelection(c: CanvasRenderingContext2D, cam: Camera): void {
