@@ -292,6 +292,28 @@ saves, challenges) stays untouched.
   P4.0 solid-floors rule). 🎯 top-bar panel shows live ✓/○ per condition;
   completing a card auto-stamps a permanent badge (toast + gold card).
   Save format v2 (v1 migrates; badges stripped from share codes).
+- [ ] **G Getting Around** (runs before P4.3) — residents must be able to
+  reach every room, and the routes must look like one real structure.
+  - [x] **G1 One shaft, one car** — stacked elevator segments form one shaft
+    (`core/grid elevatorShafts`, tested) with one live cab
+    (`render/elevators.ts`): eases between stops, glass doors slide open,
+    picks up stops in its direction of travel. Residents call it, wait at the
+    landing, board, ride and step out (agents.ts merges a shaft into one
+    graph node; climbing into a shaft head catches the car down). Shaft
+    sprite paints rails + hazard landing marks only; joints are patched by
+    cloning the shaft's mid-row wall (also fixes ladder stacks); shafts skip
+    the room vignette so segments match. Photo export parks each car at its
+    bottom stop.
+  - [ ] **G2 Auto-connect** — when a placed room can't be reached, a pure
+    route-finder (`core/`, tested) picks the cheapest hallway + shaft route
+    to the base and places it as ONE undoable action ("Dug a tunnel to your
+    X · Undo" toast + build animation). On by default; a Settings toggle
+    turns it off, and then stranded rooms get a "can't reach" marker with a
+    one-tap Connect button. Connectors are ordinary placements (residents,
+    challenges, saves just work).
+  - [ ] **G3 Hallway art + junctions** — themed hallway painters (doors,
+    signs, lights) so routes read as places; shaft-landing junction look
+    (call button, landing door frame) where a hallway meets a shaft.
 - [ ] **P4.3 Secret-base secrets** — bookcase-door connector (looks solid
   until a resident walks through), fireman pole, periscope room;
   excavatable dirt treasures that become museum displays; Base-o-pedia

@@ -7,6 +7,7 @@ import {
   ROWS,
   allSeams,
   canPlace,
+  elevatorShafts,
   inBuildableRegion,
   placementAt,
   rectsOverlap,
@@ -169,5 +170,22 @@ describe('decor layer placement', () => {
     ];
     expect(placementAt(placements, 11, 8)?.id).toBe('pot');
     expect(placementAt(placements, 10, 8)?.id).toBe('room');
+  });
+});
+
+describe('elevatorShafts', () => {
+  it('merges stacked elevator segments into one shaft', () => {
+    const ps = [
+      place('elevator_1x2', 10, 8, 'a'),
+      place('elevator_1x3', 10, 10, 'b'),
+      place('elevator_1x2', 10, 14, 'c'), // gap at row 13 → new shaft
+      place('elevator_1x2', 12, 8, 'd'),
+      place('ladder_1x2', 10, 16, 'l'), // not an elevator
+    ];
+    expect(elevatorShafts(ps)).toEqual([
+      { col: 10, top: 8, bottom: 13, ids: ['a', 'b'] },
+      { col: 10, top: 14, bottom: 16, ids: ['c'] },
+      { col: 12, top: 8, bottom: 10, ids: ['d'] },
+    ]);
   });
 });

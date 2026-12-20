@@ -11,6 +11,7 @@ import { drawExcavation } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawConnectors } from './renderer';
 import { getSprite, variantForId } from './sprites';
+import { drawCarsStatic } from './elevators';
 
 const OUT_CELL = 128; // output px per cell — poster-sized without being huge
 const BANNER_H = 72;
@@ -94,6 +95,7 @@ export function downloadSnapshot(): void {
   drawConnectors(c, roomPlacements);
   drawEntranceOpening(c, roomPlacements);
   decorPlacements.forEach(drawSprite);
+  drawCarsStatic(c, roomPlacements);
   c.restore();
   c.restore(); // clip
 

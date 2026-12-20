@@ -12,6 +12,7 @@
  * Then themeFlavor() stamps signature props and the kind painter furnishes.
  */
 import { ART_CELL } from '../../core/grid';
+import { VERTICAL_KINDS } from '../../core/catalog';
 import type { ModuleDef, ThemePalette } from '../../core/types';
 import { beginFx, endFx, type FxHint } from '../fx';
 import { createRng } from './rng';
@@ -111,7 +112,7 @@ export function generateModuleSprite(
   const gloss = REFLECT[themeId];
   if (gloss) floorReflection(ctx, props, room, FLOOR_BAND, gloss);
   ctx.drawImage(props, 0, 0);
-  applyLighting(ctx, room, FLOOR_BAND, lights);
+  applyLighting(ctx, room, FLOOR_BAND, lights, !VERTICAL_KINDS.has(def.kind));
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   ctx.globalAlpha = 0.8;

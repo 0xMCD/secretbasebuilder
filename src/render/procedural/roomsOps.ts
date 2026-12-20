@@ -524,32 +524,28 @@ export const racegarageP: Painter = (ctx, room, pal) => {
   }
 };
 
+/** Elevator shaft segment: guide rails, landing marks and a floor indicator.
+ * The CAB is not painted here — one live car per shaft (render/elevators.ts)
+ * travels through every stacked segment, carrying residents. */
 export const elevatorP: Painter = (ctx, room, pal) => {
-  // rails with rivets
+  // back wall: recessed shaft with a darker core
+  sh(ctx, room.x + 28, room.y, room.w - 56, room.h, 0.22);
+  // guide rails with brackets
   for (const rx of [room.x + 12, room.x + room.w - 20]) {
     r(ctx, pal.trim, rx, room.y, 8, room.h);
+    hl(ctx, rx, room.y, 2, room.h, 0.25);
     for (let ry = room.y + 20; ry < room.y + room.h; ry += 48) r(ctx, pal.furnitureDark, rx + 2, ry, 4, 8);
   }
-  // cables + counterweight
-  r(ctx, pal.furnitureDark, room.x + room.w / 2 - 4, room.y, 4, room.h * 0.34);
-  r(ctx, pal.furnitureDark, room.x + room.w / 2 + 4, room.y, 4, room.h * 0.3);
-  r(ctx, pal.furnitureDark, room.x + room.w - 44, room.y + room.h * 0.1, 16, 36);
-  hl(ctx, room.x + room.w - 44, room.y + room.h * 0.1, 16, 4);
-  // cab with split doors + window + panel
-  const cabY = room.y + room.h * 0.34;
-  const cabH = room.h * 0.44;
-  r(ctx, pal.furniture, room.x + 28, cabY, room.w - 56, cabH);
-  hl(ctx, room.x + 28, cabY, room.w - 56, 6);
-  r(ctx, pal.glow, room.x + 40, cabY + 16, room.w - 80, 20);
-  ctx.globalAlpha = 0.5;
-  r(ctx, pal.furnitureDark, room.x + room.w / 2 - 2, cabY + 8, 4, cabH - 16);
-  ctx.globalAlpha = 1;
-  r(ctx, pal.accent, room.x + room.w / 2 - 8, cabY + cabH - 24, 16, 16);
-  // floor indicator lights
-  for (let i = 0; i < 3; i++) {
-    r(ctx, i === 1 ? pal.glow : pal.furnitureDark, room.x + room.w / 2 - 16 + i * 12, room.y + 8, 8, 8);
+  // landing marks on every row's floor line (hazard edge)
+  for (let fy = room.floor; fy > room.y + 100; fy -= 256) {
+    for (let i = 0; i < 8; i++) r(ctx, i % 2 ? '#14181d' : '#ffd166', room.x + 28 + i * ((room.w - 56) / 8), fy - 4, (room.w - 56) / 8, 4);
   }
-  halo(ctx, pal.glow, room.x + room.w / 2 - 20, room.y + 4, 40, 16, 0.14);
+  // floor indicator lights (only the top segment's survives the shaft merge)
+  r(ctx, pal.furnitureDark, room.x + room.w / 2 - 22, room.y + 4, 44, 14);
+  for (let i = 0; i < 3; i++) {
+    r(ctx, i === 1 ? pal.glow : pal.trim, room.x + room.w / 2 - 16 + i * 12, room.y + 7, 8, 8);
+  }
+  halo(ctx, pal.glow, room.x + room.w / 2 - 20, room.y + 2, 40, 16, 0.12);
 };
 
 export const siloP: Painter = (ctx, room, pal) => {

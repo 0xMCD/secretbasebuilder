@@ -216,6 +216,7 @@ export function applyLighting(
   room: Interior,
   bandH: number,
   lights: Light[],
+  vignette = true,
 ): void {
   const x0 = room.x;
   const y0 = room.y;
@@ -227,6 +228,8 @@ export function applyLighting(
   ctx.clip();
 
   // ambient falloff: an ellipse of light in the middle, darker corners + ceiling
+  // (skipped for shafts: stacked segments must merge seamlessly)
+  if (vignette) {
   ctx.save();
   ctx.translate(x0 + w / 2, y0 + h * 0.55);
   ctx.scale(w / 2, h * 0.75);
@@ -236,6 +239,7 @@ export function applyLighting(
   ctx.fillStyle = v;
   ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
   ctx.restore();
+  }
 
   // additive lights — many small sources share a budget so busy rooms
   // (string lights, chandeliers) don't blow out

@@ -9,6 +9,7 @@ import {
   ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, canPlace, placementRect, seamPassable,
 } from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
+import { drawCarsBack, drawCarsFront } from './elevators';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
 import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './camera';
@@ -385,7 +386,9 @@ function draw(): void {
   // Residents only make noise where you're looking, and footsteps only when
   // you're zoomed in close enough to see feet.
   updateAgents(roomPlacements, dt, env, { view: viewRect, footsteps: cam.zoom > 0.6 });
+  drawCarsBack(c);
   drawAgents(c);
+  drawCarsFront(c); // riders stand inside the cab, behind its glass
   drawReactions(c); // steam/confetti/party lights land in front of everyone
   if (ghost) {
     drawGridHint(c);
@@ -557,15 +560,31 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
       const x0 = seam.x * ART_CELL + inset;
       const w = seam.len * ART_CELL - 2 * inset;
       const reach = 52 * u; // covers wall + floor band + ceiling shadow
-      c.fillStyle = upPal.roomBg;
-      c.fillRect(x0, y - reach, w, reach);
-      c.fillStyle = loPal.roomBg;
-      c.fillRect(x0, y, w, reach);
-      // subtle inner shading at the shaft sides
-      c.fillStyle = 'rgba(0,0,0,0.2)';
-      c.fillRect(x0, y - reach, 4 * u, reach * 2);
-      c.fillRect(x0 + w - 4 * u, y - reach, 4 * u, reach * 2);
       const kind = getDef(lower.defId)?.kind;
+      const upDef = getDef(upper.defId)!;
+      const loDef = getDef(lower.defId)!;
+      if ((kind === 'elevator' || kind === 'ladder') && upDef.h >= 2 && loDef.h >= 2) {
+        // Clone the shaft's own mid-row wall over the joint (same row-relative
+        // band one row away, where there's no ceiling/floor band) so stacked
+        // segments read as one seamless shaft.
+        // Full width (walls included) so the side walls run straight through.
+        const fx0 = seam.x * ART_CELL;
+        const fw = seam.len * ART_CELL;
+        const upImg = getSprite(upDef, upper.theme, variantForId(upper.id)).image;
+        const loImg = getSprite(loDef, lower.theme, variantForId(lower.id)).image;
+        c.drawImage(upImg, fx0 - upper.x * ART_CELL, (upDef.h - 1) * ART_CELL - reach, fw, reach, fx0, y - reach, fw, reach);
+        c.drawImage(loImg, fx0 - lower.x * ART_CELL, ART_CELL, fw, reach, fx0, y, fw, reach);
+        continue; // rails/rungs came with the clone; cabs draw their own cables
+      } else {
+        c.fillStyle = upPal.roomBg;
+        c.fillRect(x0, y - reach, w, reach);
+        c.fillStyle = loPal.roomBg;
+        c.fillRect(x0, y, w, reach);
+        // subtle inner shading at the shaft sides
+        c.fillStyle = 'rgba(0,0,0,0.2)';
+        c.fillRect(x0, y - reach, 4 * u, reach * 2);
+        c.fillRect(x0 + w - 4 * u, y - reach, 4 * u, reach * 2);
+      }
       const cxm = seam.x * ART_CELL + (seam.len * ART_CELL) / 2;
       if (kind === 'ladder') {
         // rails + rungs continue straight through the joint
@@ -581,15 +600,8 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
           c.fillStyle = (ry < y ? upPal : loPal).furniture;
           c.fillRect(cxm - 16, ry, 32, 5);
         }
-      } else if (kind === 'elevator') {
-        // cables run through; rails live outside the cover and stay intact
-        c.fillStyle = upPal.furnitureDark;
-        c.fillRect(cxm - 8, y - reach, 4, reach);
-        c.fillRect(cxm + 4, y - reach, 4, reach);
-        c.fillStyle = loPal.furnitureDark;
-        c.fillRect(cxm - 8, y, 4, reach);
-        c.fillRect(cxm + 4, y, 4, reach);
       }
+      // elevators: the live cab draws its own cables (render/elevators.ts)
       // stairs need nothing extra: the open well reads on its own
     } else if (
       isVerticalConnector(placements, seam.aId) ||

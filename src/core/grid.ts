@@ -202,3 +202,34 @@ export function placementAt(placements: Placement[], cx: number, cy: number): Pl
   };
   return hit(true) ?? hit(false);
 }
+
+/**
+ * An elevator shaft: elevator segments stacked edge-to-edge in one column
+ * act as ONE shaft with ONE car (the renderer draws a single moving cab and
+ * residents ride it). `top`/`bottom` are grid rows (bottom exclusive).
+ */
+export interface Shaft {
+  col: number;
+  top: number;
+  bottom: number;
+  /** Segment placement ids, top → bottom. */
+  ids: string[];
+}
+
+export function elevatorShafts(placements: Placement[]): Shaft[] {
+  const segs = placements
+    .map((p) => ({ p, def: getDef(p.defId) }))
+    .filter((s) => s.def?.kind === 'elevator')
+    .sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y);
+  const shafts: Shaft[] = [];
+  for (const { p, def } of segs) {
+    const last = shafts[shafts.length - 1];
+    if (last && last.col === p.x && last.bottom === p.y) {
+      last.bottom = p.y + def!.h;
+      last.ids.push(p.id);
+    } else {
+      shafts.push({ col: p.x, top: p.y, bottom: p.y + def!.h, ids: [p.id] });
+    }
+  }
+  return shafts;
+}

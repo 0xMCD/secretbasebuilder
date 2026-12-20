@@ -15,8 +15,9 @@ import type { EnvironmentDef, Placement } from '../core/types';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
+import { callCar, carState, holdCar, shaftOf, syncElevators, topStop, updateElevators } from './elevators';
 
-const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor
+const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor (= elevators.STAND_OFF)
 const WALK_SPEED = 110; // world px/s
 const CLIMB_SPEED = 120;
 const MAX_AGENTS = 8;
@@ -50,7 +51,9 @@ interface Agent {
   x: number;
   y: number;
   tx: number;
-  mode: 'idle' | 'walk' | 'climb' | 'away';
+  mode: 'idle' | 'walk' | 'climb' | 'away' | 'wait' | 'board' | 'ride';
+  /** Elevator trip: feet line to ride to (climbToId = node on arrival). */
+  rideToY: number;
   pendingDoor: Door | null;
   /** Walking to the building's front door to go inside. */
   pendingHouse: boolean;
@@ -86,13 +89,24 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
     const def = getDef(p.defId);
     return def && def.layer !== 'decor';
   });
+  // Stacked elevator segments are ONE shaft: one node (named after the
+  // shaft's bottom segment), so residents ride a single car through it.
+  syncElevators(walkable);
+  const node = (id: string) => shaftOf(id) ?? id;
   for (const p of walkable) {
     const rect = placementRect(p)!;
-    rooms.set(p.id, {
-      id: p.id,
+    const id = node(p.id);
+    const prev = rooms.get(id);
+    const floorY = (rect.y + rect.h) * ART_CELL - STAND_OFF;
+    if (prev) {
+      prev.floorY = Math.max(prev.floorY, floorY);
+      continue;
+    }
+    rooms.set(id, {
+      id,
       left: rect.x * ART_CELL + 40,
       right: (rect.x + rect.w) * ART_CELL - 40,
-      floorY: (rect.y + rect.h) * ART_CELL - STAND_OFF,
+      floorY,
       doors: [],
       hatches: [],
       kind: getDef(p.defId)!.kind,
@@ -101,9 +115,9 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
   // seamPassable is the one shared rule: doorways only where both floors
   // meet the seam; floors only open where a vertical connector touches.
   for (const seam of allSeams(walkable)) {
-    const a = rooms.get(seam.aId);
-    const b = rooms.get(seam.bId);
-    if (!a || !b || !seamPassable(seam, walkable)) continue;
+    const a = rooms.get(node(seam.aId));
+    const b = rooms.get(node(seam.bId));
+    if (!a || !b || a === b || !seamPassable(seam, walkable)) continue;
     if (seam.orientation === 'vertical') {
       const x = seam.x * ART_CELL;
       const y = (seam.y + seam.len) * ART_CELL - STAND_OFF;
@@ -117,7 +131,7 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
   }
   // The entrance shaft: hatch ⇄ the first room built under it.
   const target = entranceTarget(walkable);
-  const targetNode = target && rooms.get(target.id);
+  const targetNode = target && rooms.get(node(target.id));
   if (targetNode) {
     const mid = (COLS * ART_CELL) / 2; // the structure stands mid-world
     const door = structureDoorX(env);
@@ -150,6 +164,7 @@ function spawnAgent(seedIndex: number): Agent {
     pendingHatch: null,
     climbToY: 0,
     climbToId: '',
+    rideToY: 0,
     timer: 0.5 + Math.random() * 2,
     dir: Math.random() < 0.5 ? 1 : -1,
     phase: Math.random() * 10,
@@ -202,15 +217,72 @@ export interface Listener {
   footsteps: boolean;
 }
 
+/** Step into an elevator shaft at the agent's current height: wait for the
+ * car and ride it to `toY`, arriving in node `toId`. */
+function startRide(a: Agent, toY: number, toId: string): void {
+  const key = shaftOf(a.roomId);
+  if (!key) {
+    a.mode = 'climb'; // no car (shouldn't happen): fall back to climbing
+    a.climbToY = toY;
+    a.climbToId = toId;
+    return;
+  }
+  a.mode = 'wait';
+  a.rideToY = toY;
+  a.climbToId = toId;
+  callCar(key, a.y);
+}
+
+/** Just arrived inside a shaft above its bottom floor: pick a landing (another
+ * floor's doorway, or the bottom) and ride there. */
+function rideOnward(a: Agent, room: RoomNode): void {
+  const others = room.doors.filter((d) => Math.abs(d.y - a.y) > 1);
+  if (others.length > 0 && Math.random() < 0.75) {
+    a.pendingDoor = others[Math.floor(Math.random() * others.length)];
+    startRide(a, a.pendingDoor.y, room.id);
+  } else {
+    startRide(a, room.floorY, room.id);
+  }
+}
+
+/** Arrived at a climb/ride destination: carry on with the pending errand. */
+function arrive(a: Agent, audible: boolean): void {
+  a.roomId = a.climbToId;
+  const room = rooms.get(a.roomId);
+  if (room?.kind === 'elevator' && audible) sfx.ding();
+  if (a.pendingHatch) {
+    // rode up to the shaft head: now climb out through the hatch
+    const next = rooms.get(a.pendingHatch.toId);
+    a.pendingHatch = null;
+    if (next) {
+      a.mode = 'climb';
+      a.climbToY = next.floorY;
+      a.climbToId = next.id;
+      return;
+    }
+  }
+  if (a.pendingDoor) {
+    a.mode = 'walk';
+    a.tx = a.pendingDoor.x;
+    a.dir = a.tx >= a.x ? 1 : -1;
+  } else if (room?.kind === 'elevator' && Math.abs(a.y - room.floorY) > 1) {
+    rideOnward(a, room); // climbed into the shaft head: catch the car down
+  } else {
+    a.mode = 'idle';
+    a.timer = 0.4 + Math.random() * 1.5;
+  }
+}
+
 export function updateAgents(placements: Placement[], dt: number, env: EnvironmentDef, listen?: Listener): void {
   sync(placements, env);
+  updateElevators(dt);
   const audible = (a: Agent) =>
     !!listen && a.x > listen.view.x0 && a.x < listen.view.x1 && a.y > listen.view.y0 && a.y < listen.view.y1;
   const party = performance.now() < partyUntil;
   for (const a of agents) {
     const room = rooms.get(a.roomId);
     if (!room) continue;
-    a.phase += dt * (a.mode === 'walk' ? 9 : a.mode === 'climb' ? 6 : party ? 10 : 1.5);
+    a.phase += dt * (a.mode === 'walk' || a.mode === 'board' ? 9 : a.mode === 'climb' ? 6 : party ? 10 : 1.5);
     if (party && a.mode === 'idle') a.timer = Math.max(a.timer, 0.5); // stay put and dance
     if (a.mode === 'away') {
       a.timer -= dt;
@@ -265,11 +337,15 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
         if (a.pendingDoor) {
           const door = a.pendingDoor;
           if (Math.abs(a.y - door.y) > 1) {
-            // inside a shaft and the door is on another floor: climb to it
-            // first (pendingDoor stays set; the climb hands back to us)
-            a.mode = 'climb';
-            a.climbToY = door.y;
-            a.climbToId = a.roomId;
+            // inside a shaft and the door is on another floor: ride/climb to
+            // it first (pendingDoor stays set; arrival hands back to us)
+            if (room.kind === 'elevator') {
+              startRide(a, door.y, a.roomId);
+            } else {
+              a.mode = 'climb';
+              a.climbToY = door.y;
+              a.climbToId = a.roomId;
+            }
             continue;
           }
           const next = rooms.get(door.toId);
@@ -280,6 +356,10 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
             a.x = Math.min(next.right, Math.max(next.left, a.x));
             if (Math.abs(next.floorY - door.y) > 1) {
               // stepped into a shaft above its bottom: ride/climb down
+              if (next.kind === 'elevator') {
+                rideOnward(a, next);
+                continue;
+              }
               a.mode = 'climb';
               a.climbToY = next.floorY;
               a.climbToId = next.id;
@@ -291,10 +371,22 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
           }
         } else if (a.pendingHatch) {
           const next = rooms.get(a.pendingHatch.toId);
+          if (next && room.kind === 'elevator' && next.floorY < a.y - 1) {
+            // hatch is up at the shaft head: ride the car up, then climb out
+            const key = shaftOf(room.id);
+            const head = key ? topStop(key) : null;
+            if (head !== null && a.y - head > 1) {
+              startRide(a, head, room.id); // pendingHatch stays set
+              continue;
+            }
+          }
           a.pendingHatch = null;
           if (next) {
             a.mode = 'climb';
-            a.climbToY = next.floorY;
+            // climbing DOWN into a shaft stops at its head; the car does the rest
+            const key = next.kind === 'elevator' ? shaftOf(next.id) : null;
+            const head = key ? topStop(key) : null;
+            a.climbToY = head !== null && next.floorY > a.y && head > a.y ? head : next.floorY;
             a.climbToId = next.id;
             continue;
           }
@@ -307,17 +399,40 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
       a.y += CLIMB_SPEED * dt * dirY;
       if ((dirY === 1 && a.y >= a.climbToY) || (dirY === -1 && a.y <= a.climbToY)) {
         a.y = a.climbToY;
-        a.roomId = a.climbToId;
-        if (rooms.get(a.roomId)?.kind === 'elevator' && audible(a)) sfx.ding();
-        if (a.pendingDoor) {
-          // reached the door's floor inside the shaft: step through it
-          a.mode = 'walk';
-          a.tx = a.pendingDoor.x;
-          a.dir = a.tx >= a.x ? 1 : -1;
-        } else {
-          a.mode = 'idle';
-          a.timer = 0.4 + Math.random() * 1.5;
-        }
+        arrive(a, audible(a));
+      }
+    } else if (a.mode === 'wait') {
+      const key = shaftOf(a.roomId);
+      const car = key ? carState(key) : null;
+      if (!key || !car) {
+        a.mode = 'idle';
+        a.timer = 0.5;
+      } else if (Math.abs(car.y - a.y) < 1 && car.open) {
+        a.mode = 'board'; // step into the cab
+        a.tx = car.cx + (Math.random() * 40 - 20);
+        a.dir = a.tx >= a.x ? 1 : -1;
+      } else {
+        callCar(key, a.y);
+      }
+    } else if (a.mode === 'board') {
+      const key = shaftOf(a.roomId);
+      if (key) holdCar(key);
+      a.x += WALK_SPEED * dt * a.dir;
+      if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
+        a.x = a.tx;
+        a.mode = 'ride';
+        if (key) callCar(key, a.rideToY);
+      }
+    } else if (a.mode === 'ride') {
+      const key = shaftOf(a.roomId);
+      const car = key ? carState(key) : null;
+      if (!car) {
+        a.y = a.rideToY;
+        arrive(a, false);
+      } else {
+        a.y = car.y;
+        if (Math.abs(car.y - a.rideToY) < 1 && car.open) arrive(a, audible(a));
+        else if (key) callCar(key, a.rideToY); // deduped; reopens if parked there
       }
     }
   }
@@ -344,7 +459,7 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
 
     // legs: walking alternates a planted leg and a lifted, swung one
     let legs: Part[];
-    if (a.mode === 'walk') {
+    if (a.mode === 'walk' || a.mode === 'board') {
       legs = step === 0
         ? [[-10, -20, 7, 20], [2, -22, 7, 20]]
         : [[-7, -22, 7, 20], [-1, -20, 7, 20]];
@@ -360,7 +475,7 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
     } else if (dancing) {
       const wave = Math.sin(a.phase * 1.6) > 0;
       arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
-    } else if (a.mode === 'walk') {
+    } else if (a.mode === 'walk' || a.mode === 'board') {
       arms = step === 0 ? [[-14, -46, 5, 18], [9, -42, 5, 18]] : [[-14, -42, 5, 18], [9, -46, 5, 18]];
     } else {
       arms = [[-14, -44, 5, 18], [9, -44, 5, 18]];

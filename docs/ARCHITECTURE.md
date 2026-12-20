@@ -99,6 +99,11 @@ Painters only draw flat shapes — depth/outline/light come from this pass.
 Generation is costly (~10ms/sprite), so the renderer builds uncached sprites
 under a per-frame budget (`getSpriteBudgeted`, stand-in shell until ready).
 
+**Elevator cabs (`render/elevators.ts`):** one live cab per shaft (stacked
+elevator segments, `core/grid elevatorShafts`), drawn around the residents
+(`drawCarsBack` → agents → `drawCarsFront`) so riders stand inside it. The
+agent graph merges each shaft into one node keyed by its bottom segment.
+
 **Ambient animation (`render/fx.ts`):** painters emit `FxHint`s while they
 paint (a `halo()` is also a breathing glow, a `wallScreen()` also flickers;
 water/lava/fish/sparkle hints are hand-placed). Hints are cached with the
