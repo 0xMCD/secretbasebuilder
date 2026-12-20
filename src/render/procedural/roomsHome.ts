@@ -4,9 +4,12 @@
  * buffet · library · greenhouse
  */
 import {
-  barrel, bed, ceilingLamp, couch, crate, disc, figure, halo, hl, plant, poster, r,
-  ring, rug, sconce, sh, shadow, shelf, table, type Painter,
+  barrel, bed, ceilingLamp, couch, crate, disc, figure, halo, hl, pixelText, plant, poster, r,
+  ring, rug, sconce, sh, shadow, shelf, table, type Ctx, type Interior, type Painter,
 } from './kit';
+import type { Rng } from './rng';
+import { ART_CELL } from '../../core/grid';
+import type { ThemePalette } from '../../core/types';
 
 export const bedroomP: Painter = (ctx, room, pal, rng, _def, theme) => {
   ceilingLamp(ctx, pal, theme, room.x + room.w * 0.58, room.y);
@@ -91,27 +94,178 @@ export const kitchenP: Painter = (ctx, room, pal, rng) => {
   for (let j = 0; j < 3; j++) r(ctx, rng.chance(0.5) ? pal.accent : pal.glow, room.x + room.w * 0.3 + 28 + j * 20, room.y + 38, 12, 16); // jars
 };
 
-export const hallwayP: Painter = (ctx, room, pal, rng, _def, theme) => {
-  // floor runner
-  r(ctx, pal.accent, room.x + 12, room.floor - 8, room.w - 24, 8);
-  ctx.globalAlpha = 0.35;
-  for (let fx = room.x + 24; fx < room.x + room.w - 24; fx += 28) r(ctx, pal.furnitureDark, fx, room.floor - 8, 8, 8);
+/**
+ * Hallways are built in BAYS — one per grid cell — so a corridor made of
+ * several pieces tiles into one continuous run (the renderer opens the joints
+ * between hallway pieces). Each theme builds a different kind of passage.
+ */
+type Bay = (ctx: Ctx, room: Interior, pal: ThemePalette, rng: Rng, x0: number, x1: number, i: number, n: number) => void;
+
+const techBay: Bay = (ctx, room, pal, rng, x0, x1, i) => {
+  const cx = (x0 + x1) / 2;
+  // bulkhead ribs at the bay edges
+  for (const rx of [x0 + 4, x1 - 16]) {
+    r(ctx, pal.furnitureDark, rx, room.y, 12, room.floor - room.y);
+    hl(ctx, rx, room.y, 3, room.floor - room.y, 0.2);
+    r(ctx, pal.trim, rx - 2, room.y + 70, 16, 6);
+  }
+  // ceiling light panel
+  r(ctx, pal.furnitureDark, cx - 46, room.y + 2, 92, 10);
+  r(ctx, pal.glow, cx - 40, room.y + 10, 80, 4);
+  halo(ctx, pal.glow, cx - 50, room.y + 10, 100, 30, 0.14);
+  // conduit run along the wall
+  r(ctx, pal.trim, x0 + 16, room.y + 98, x1 - x0 - 32, 6);
+  sh(ctx, x0 + 16, room.y + 104, x1 - x0 - 32, 3, 0.25);
+  // holo chevrons pointing along the corridor
+  ctx.globalAlpha = 0.9;
+  for (let k = 0; k < 3; k++) {
+    const ax = cx - 30 + k * 22;
+    r(ctx, pal.accent, ax, room.y + 128, 6, 6);
+    r(ctx, pal.accent, ax + 6, room.y + 134, 6, 6);
+    r(ctx, pal.accent, ax, room.y + 140, 6, 6);
+  }
   ctx.globalAlpha = 1;
-  const n = Math.max(1, Math.round(room.w / 180));
-  for (let i = 0; i < n; i++) sconce(ctx, pal, theme, room.x + ((i + 0.5) * room.w) / n - 8, room.y + 44);
-  // directional sign
-  const sx = room.x + room.w * 0.5 - 32;
-  r(ctx, pal.furnitureDark, sx, room.y + 88, 64, 24);
-  r(ctx, pal.accent, sx + 8, room.y + 96, 24, 8);
-  r(ctx, pal.accent, sx + 36, room.y + 94, 8, 12); // arrow head
-  r(ctx, pal.trim, room.x, room.floor - 16, room.w, 4); // skirting
-  if (rng.chance(0.5)) {
-    // small bench
-    const bx = room.x + rng.int(20, Math.max(21, room.w - 90));
-    shadow(ctx, bx, room.floor, 60);
-    r(ctx, pal.furniture, bx, room.floor - 28, 60, 8);
-    r(ctx, pal.furnitureDark, bx + 6, room.floor - 20, 6, 20);
-    r(ctx, pal.furnitureDark, bx + 48, room.floor - 20, 6, 20);
+  halo(ctx, pal.accent, cx - 36, room.y + 122, 72, 30, 0.1);
+  if (i % 2 === 1 || rng.chance(0.3)) {
+    // floor vent
+    r(ctx, pal.furnitureDark, cx - 20, room.floor - 24, 40, 18);
+    for (let k = 0; k < 4; k++) r(ctx, '#0d1117', cx - 16, room.floor - 21 + k * 4, 32, 2);
+  }
+};
+
+const fantasyBay: Bay = (ctx, room, pal, rng, x0, x1) => {
+  const cx = (x0 + x1) / 2;
+  const WOOD = '#7a4f2a';
+  // mine-style timber frame: two posts + a lintel
+  for (const px of [x0 + 6, x1 - 24]) {
+    r(ctx, WOOD, px, room.y + 14, 18, room.floor - room.y - 14);
+    hl(ctx, px, room.y + 14, 4, room.floor - room.y - 14, 0.18);
+    sh(ctx, px + 14, room.y + 14, 4, room.floor - room.y - 14, 0.25);
+  }
+  r(ctx, WOOD, x0 + 2, room.y + 4, x1 - x0 - 4, 18);
+  hl(ctx, x0 + 2, room.y + 4, x1 - x0 - 4, 4, 0.18);
+  r(ctx, '#5a3a1e', x0 + 22, room.y + 22, 10, 10); // corner braces
+  r(ctx, '#5a3a1e', x1 - 32, room.y + 22, 10, 10);
+  // torch on a bracket mid-bay
+  sconce(ctx, pal, 'fantasy', cx - 8, room.y + 70);
+  // hanging chain lantern hook + an occasional cobweb
+  if (rng.chance(0.4)) {
+    ctx.globalAlpha = 0.35;
+    for (let k = 0; k < 4; k++) r(ctx, '#e8e2d0', x0 + 24 + k * 6, room.y + 32 + k * 6, 2, 22 - k * 5);
+    ctx.globalAlpha = 1;
+  }
+};
+
+const realisticBay: Bay = (ctx, room, pal, rng, x0, x1, i, n) => {
+  const cx = (x0 + x1) / 2;
+  // cable tray under the ceiling, three coloured cables
+  r(ctx, '#5a6470', x0, room.y + 20, x1 - x0, 6);
+  for (const [k, c] of ['#c0392b', '#2a6fb0', '#e8c46f'].entries()) r(ctx, c, x0, room.y + 14 - k * 4, x1 - x0, 3);
+  for (let hx = x0 + 30; hx < x1; hx += 80) r(ctx, '#3a3f45', hx, room.y + 26, 4, 10);
+  // pipe run with a flange per bay
+  r(ctx, '#8a8f96', x0, room.y + 96, x1 - x0, 10);
+  hl(ctx, x0, room.y + 96, x1 - x0, 3, 0.3);
+  r(ctx, '#6a6f76', cx - 6, room.y + 92, 12, 18);
+  // caged bulb
+  ceilingLamp(ctx, pal, 'realistic', cx, room.y + 36);
+  // hazard stripe along the floor edge
+  for (let hx = x0; hx < x1; hx += 24) r(ctx, (hx - x0) % 48 < 24 ? '#ffd166' : '#14181d', hx, room.floor - 6, 24, 6);
+  if (i === n - 1 && rng.chance(0.5)) {
+    // green EXIT sign at the corridor end
+    r(ctx, '#0f3d1e', cx - 32, room.y + 124, 64, 26);
+    pixelText(ctx, '#5dff9a', 'EXIT', cx - 25, room.y + 129, 3);
+    halo(ctx, '#5dff9a', cx - 36, room.y + 120, 72, 34, 0.12);
+  } else if (rng.chance(0.5)) {
+    // fire extinguisher
+    r(ctx, '#c0392b', cx + 50, room.floor - 64, 18, 40);
+    r(ctx, '#14181d', cx + 54, room.floor - 72, 10, 8);
+    hl(ctx, cx + 52, room.floor - 60, 4, 30, 0.3);
+  }
+};
+
+const cozyBay: Bay = (ctx, room, pal, rng, x0, x1, i) => {
+  const cx = (x0 + x1) / 2;
+  sconce(ctx, pal, 'cozy', cx - 8, room.y + 52);
+  const left = i % 2 === 0;
+  if (left) {
+    // coat hooks with a hat and a scarf
+    r(ctx, pal.furnitureDark, x0 + 30, room.y + 96, 70, 8);
+    for (let k = 0; k < 3; k++) r(ctx, pal.trim, x0 + 38 + k * 22, room.y + 104, 4, 8);
+    r(ctx, '#c0392b', x0 + 34, room.y + 110, 14, 40); // scarf
+    r(ctx, '#e8c46f', x0 + 30, room.y + 148, 22, 6);
+    r(ctx, '#5a3a22', x0 + 54, room.y + 108, 26, 12); // hat
+    r(ctx, '#5a3a22', x0 + 50, room.y + 118, 34, 4);
+  } else {
+    // side table with a lamp and a photo
+    const tx = x1 - 96;
+    shadow(ctx, tx, room.floor, 60);
+    r(ctx, pal.furniture, tx, room.floor - 48, 60, 8);
+    r(ctx, pal.furnitureDark, tx + 6, room.floor - 40, 6, 40);
+    r(ctx, pal.furnitureDark, tx + 48, room.floor - 40, 6, 40);
+    r(ctx, pal.accent, tx + 6, room.floor - 76, 24, 16); // lamp shade
+    r(ctx, pal.trim, tx + 16, room.floor - 60, 4, 12);
+    halo(ctx, pal.glow, tx - 4, room.floor - 84, 44, 34, 0.12);
+    r(ctx, pal.trim, tx + 36, room.floor - 66, 16, 18); // photo frame
+    r(ctx, '#9fd0e8', tx + 39, room.floor - 63, 10, 8);
+    r(ctx, '#7fc95c', tx + 39, room.floor - 55, 10, 4);
+  }
+  if (rng.chance(0.3)) plant(ctx, pal, left ? x1 - 50 : x0 + 20, room.floor);
+};
+
+const glamBay: Bay = (ctx, room, _pal, rng, x0, x1, i) => {
+  const cx = (x0 + x1) / 2;
+  const GOLD = '#f5c542';
+  // marble pilasters with gold capitals at the bay edges
+  for (const px of [x0 + 6, x1 - 26]) {
+    r(ctx, '#efe6ee', px, room.y + 20, 20, room.floor - room.y - 20);
+    sh(ctx, px + 14, room.y + 20, 6, room.floor - room.y - 20, 0.12);
+    ctx.globalAlpha = 0.3;
+    r(ctx, '#b9a8b8', px + 6, room.y + 60, 2, 50);
+    r(ctx, '#b9a8b8', px + 10, room.y + 120, 2, 40);
+    ctx.globalAlpha = 1;
+    r(ctx, GOLD, px - 4, room.y + 14, 28, 10);
+    r(ctx, GOLD, px - 4, room.floor - 14, 28, 8);
+  }
+  // gold-framed portrait with a picture light
+  const pw = 54;
+  r(ctx, GOLD, cx - pw / 2 - 5, room.y + 70, pw + 10, 70);
+  r(ctx, ['#3a2a4a', '#2a3a4a', '#4a2a3a'][i % 3], cx - pw / 2, room.y + 75, pw, 60);
+  disc(ctx, '#f1c27d', cx, room.y + 98, 11);
+  r(ctx, ['#e63946', '#1d6fd8', '#2a9d4f'][i % 3], cx - 16, room.y + 110, 32, 25);
+  r(ctx, GOLD, cx - 20, room.y + 60, 40, 5);
+  halo(ctx, '#fff3c2', cx - 30, room.y + 62, 60, 40, 0.12);
+  if (rng.chance(0.45)) {
+    // velvet rope between two brass stanchions
+    for (const sx of [cx - 50, cx + 46]) {
+      r(ctx, GOLD, sx, room.floor - 44, 5, 44);
+      disc(ctx, GOLD, sx + 2, room.floor - 46, 5);
+      r(ctx, GOLD, sx - 5, room.floor - 4, 15, 4);
+    }
+    r(ctx, '#b0203a', cx - 46, room.floor - 40, 92, 4);
+    r(ctx, '#b0203a', cx - 30, room.floor - 36, 60, 4);
+  }
+};
+
+const BAYS: Record<string, Bay> = { tech: techBay, fantasy: fantasyBay, realistic: realisticBay, cozy: cozyBay, glam: glamBay };
+
+export const hallwayP: Painter = (ctx, room, pal, rng, def, theme) => {
+  const n = Math.max(1, def.w);
+  // floor runner the whole length (theme-coloured, joints open in-game)
+  const runner = theme === 'glam' ? '#b0203a' : theme === 'fantasy' ? '#8e2f3c' : pal.accent;
+  if (theme === 'tech') {
+    r(ctx, pal.furnitureDark, room.x, room.floor - 6, room.w, 6);
+    r(ctx, pal.accent, room.x, room.floor - 4, room.w, 2);
+    halo(ctx, pal.accent, room.x, room.floor - 10, room.w, 12, 0.08);
+  } else if (theme !== 'realistic') {
+    r(ctx, runner, room.x, room.floor - 6, room.w, 6);
+    r(ctx, theme === 'glam' ? '#f5c542' : '#e8c46f', room.x, room.floor - 6, room.w, 1);
+  }
+  const bay = BAYS[theme] ?? cozyBay;
+  // bays line up with grid cells, so pieces placed side by side tile
+  for (let i = 0; i < n; i++) {
+    const x0 = Math.max(room.x, i * ART_CELL);
+    const x1 = Math.min(room.x + room.w, (i + 1) * ART_CELL);
+    bay(ctx, room, pal, rng, x0, x1, i, n);
   }
 };
 

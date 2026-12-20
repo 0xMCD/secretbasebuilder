@@ -514,6 +514,29 @@ function drawDoorway(c: CanvasRenderingContext2D, x: number, yFloor: number, lp:
   c.fillRect(x - 2 * u, top + 2 * u, 4 * u, 3 * u);
 }
 
+/** Elevator call plate (up/down buttons + a lit floor lamp) beside a landing. */
+function drawCallPanel(c: CanvasRenderingContext2D, cx: number, yFloor: number, pal: ThemePalette, u: number): void {
+  const w = 9 * u;
+  const h = 15 * u;
+  const x = cx - w / 2;
+  const y = yFloor - 30 * u;
+  c.fillStyle = 'rgba(16,20,26,0.9)';
+  c.fillRect(x - u, y - u, w + 2 * u, h + 2 * u);
+  c.fillStyle = pal.trim;
+  c.fillRect(x, y, w, h);
+  c.fillStyle = 'rgba(255,255,255,0.25)';
+  c.fillRect(x, y, w, u);
+  // up / down buttons (little stepped triangles)
+  c.fillStyle = '#ffd166';
+  c.fillRect(cx - u, y + 3 * u, 2 * u, u);
+  c.fillRect(cx - 2 * u, y + 4 * u, 4 * u, u);
+  c.fillStyle = '#9aa5b1';
+  c.fillRect(cx - 2 * u, y + 9 * u, 4 * u, u);
+  c.fillRect(cx - u, y + 10 * u, 2 * u, u);
+  c.fillStyle = 'rgba(255,209,102,0.25)';
+  c.fillRect(x - 2 * u, y + u, w + 4 * u, 6 * u);
+}
+
 function isVerticalConnector(placements: Placement[], id: string): boolean {
   const p = placements.find((pl) => pl.id === id);
   const def = p && getDef(p.defId);
@@ -535,14 +558,29 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
       const left = a.x < seam.x ? a : b;
       const right = left === a ? b : a;
       const yTop = (seam.y + seam.len - 1) * ART_CELL;
-      drawDoorway(
-        c,
-        seam.x * ART_CELL,
-        yTop + ART_CELL - 24 * u,
-        getTheme(left.theme)!.palette,
-        getTheme(right.theme)!.palette,
-        u,
-      );
+      const lDef = getDef(left.defId)!;
+      const rDef = getDef(right.defId)!;
+      if (lDef.kind === 'hallway' && rDef.kind === 'hallway') {
+        // Corridor pieces join OPEN: cover both end walls with the strip just
+        // inside each piece, so a run of pieces reads as one long corridor.
+        const sx = seam.x * ART_CELL;
+        const strip = 16 * u;
+        const lImg = getSprite(lDef, left.theme, variantForId(left.id)).image;
+        const rImg = getSprite(rDef, right.theme, variantForId(right.id)).image;
+        const sy = (seam.y - left.y) * ART_CELL;
+        c.drawImage(lImg, lDef.w * ART_CELL - 2 * strip, sy, strip, ART_CELL, sx - strip, seam.y * ART_CELL, strip, ART_CELL);
+        c.drawImage(rImg, strip, (seam.y - right.y) * ART_CELL, strip, ART_CELL, sx, seam.y * ART_CELL, strip, ART_CELL);
+        continue;
+      }
+      const lp = getTheme(left.theme)!.palette;
+      const rp = getTheme(right.theme)!.palette;
+      const yFloor = yTop + ART_CELL - 24 * u;
+      drawDoorway(c, seam.x * ART_CELL, yFloor, lp, rp, u);
+      // elevator landing: a call-button plate on the room side of the door
+      if ((lDef.kind === 'elevator') !== (rDef.kind === 'elevator')) {
+        const side = lDef.kind === 'elevator' ? 1 : -1; // panel goes on the non-shaft side
+        drawCallPanel(c, seam.x * ART_CELL + side * 26 * u, yFloor, side === 1 ? rp : lp, u);
+      }
     } else if (
       isVerticalConnector(placements, seam.aId) &&
       isVerticalConnector(placements, seam.bId)

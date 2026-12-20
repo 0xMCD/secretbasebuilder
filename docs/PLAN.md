@@ -292,7 +292,7 @@ saves, challenges) stays untouched.
   P4.0 solid-floors rule). 🎯 top-bar panel shows live ✓/○ per condition;
   completing a card auto-stamps a permanent badge (toast + gold card).
   Save format v2 (v1 migrates; badges stripped from share codes).
-- [ ] **G Getting Around** (runs before P4.3) — residents must be able to
+- [x] **G Getting Around** (runs before P4.3) — residents must be able to
   reach every room, and the routes must look like one real structure.
   - [x] **G1 One shaft, one car** — stacked elevator segments form one shaft
     (`core/grid elevatorShafts`, tested) with one live cab
@@ -318,9 +318,17 @@ saves, challenges) stays untouched.
     on). Stranded rooms get a bobbing "No way in" tag (after a grace
     period) and a "🚇 Connect" button in the inspector (any length).
     Challenge room counts (min/max rooms, floors) now skip connectors.
-  - [ ] **G3 Hallway art + junctions** — themed hallway painters (doors,
-    signs, lights) so routes read as places; shaft-landing junction look
-    (call button, landing door frame) where a hallway meets a shaft.
+  - [x] **G3 Hallway art + junctions** — hallways are built in BAYS (one
+    per grid cell, aligned to cells so pieces tile): tech bulkhead corridor
+    (ribs, ceiling light panels, conduit, holo chevrons, floor LED), fantasy
+    mine tunnel (timber frames, torches, cobwebs, red runner), realistic
+    service tunnel (cable tray, pipe run, caged bulbs, hazard edge, EXIT sign,
+    extinguisher), cozy hall (coat hooks, side table + lamp, plants), glam
+    gallery (marble pilasters, gold-framed portraits with picture lights,
+    velvet ropes, red carpet). Hallway↔hallway joints render OPEN (end walls
+    covered by each piece's inner strip) — one continuous corridor. Rooms
+    beside an elevator landing get a call-button plate by the door. Sign
+    font gains X.
 - [ ] **P4.3 Secret-base secrets** — bookcase-door connector (looks solid
   until a resident walks through), fireman pole, periscope room;
   excavatable dirt treasures that become museum displays; Base-o-pedia
