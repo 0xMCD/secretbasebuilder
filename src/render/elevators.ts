@@ -17,9 +17,9 @@ import type { Placement, ThemePalette } from '../core/types';
 export const STAND_OFF = 48;
 const CAB_H = 150; // interior height above the riders' feet
 const CAB_INSET = 40; // between the shaft's rails
-const MAX_SPEED = 420;
+const MAX_SPEED = 640;
 const DOOR_SPEED = 4;
-const HOLD = 0.8;
+const HOLD = 0.6;
 
 interface Car {
   key: string;
@@ -140,7 +140,7 @@ export function updateElevators(dt: number): void {
         const target = pool.reduce((b, q) => (Math.abs(q - car.y) < Math.abs(b - car.y) ? q : b));
         car.dir = Math.sign(target - car.y);
         const dist = target - car.y;
-        const speed = Math.min(MAX_SPEED, 70 + Math.abs(dist) * 3); // ease into stops
+        const speed = Math.min(MAX_SPEED, 110 + Math.abs(dist) * 4); // ease into stops
         const step = Math.sign(dist) * Math.min(Math.abs(dist), speed * dt);
         car.y += step;
         if (near(car.y, target)) {

@@ -33,7 +33,9 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - Adding a module kind = edit `src/content/modules.json` + add a painter in
   `src/render/procedural/rooms{Home,Fun,Ops,Decor}.ts` (shared theme-aware
   props in `kit.ts`) + register it in `src/render/procedural/furniture.ts`.
-  No engine changes. Painters draw flat props only — shells, bevel/outline,
+  No engine changes. Give the kind an activity in `src/core/activities.ts`
+  (a test enforces it) and mark furniture residents use with `spot()`
+  (`render/spots.ts`). Painters draw flat props only — shells, bevel/outline,
   shadows and lighting are added by the sprite pipeline (`moduleSprite.ts`,
   see ARCHITECTURE). Themes are CONSTRUCTION, not tint — shells, flavor props,
   and key furniture all switch on the theme id. Kinds with `layer: "decor"`

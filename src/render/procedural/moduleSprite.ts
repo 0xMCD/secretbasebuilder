@@ -15,6 +15,7 @@ import { ART_CELL } from '../../core/grid';
 import { VERTICAL_KINDS } from '../../core/catalog';
 import type { ModuleDef, ThemePalette } from '../../core/types';
 import { beginFx, endFx, type FxHint } from '../fx';
+import { beginSpots, endSpots, type Spot } from '../spots';
 import { createRng } from './rng';
 import { getPainter } from './furniture';
 import { DECOR_META } from './roomsDecor';
@@ -44,6 +45,8 @@ export interface GeneratedSprite {
   canvas: HTMLCanvasElement;
   /** Ambient-animation hints collected while painting (see render/fx.ts). */
   fx: FxHint[];
+  /** Activity spots residents use (see render/spots.ts). */
+  spots: Spot[];
 }
 
 export function generateModuleSprite(
@@ -64,6 +67,7 @@ export function generateModuleSprite(
   // books, prop chances), so variants differ naturally with no painter work.
   const rng = createRng(`${def.kind}_${def.w}x${def.h}_${themeId}_v${variant}`);
   beginFx();
+  beginSpots();
 
   // Decor props are transparent-background sprites: no shell, no bolts —
   // just the prop, scaled per kind (see DECOR_META) around its floor or
@@ -80,7 +84,8 @@ export function generateModuleSprite(
     getPainter(def.kind)(ctx, room, pal, rng, def, themeId);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     finishProps(canvas, '#14101a', 0.85); // same polish as room props
-    return { canvas, fx: endFx() };
+    endSpots(); // props aren't furniture residents use
+    return { canvas, fx: endFx(), spots: [] };
   }
 
   drawShell(ctx, W, H, pal, themeId, rng);
@@ -130,7 +135,7 @@ export function generateModuleSprite(
     r(ctx, pal.glow, bx, by, 2, 2);
   }
 
-  return { canvas, fx: endFx() };
+  return { canvas, fx: endFx(), spots: endSpots() };
 }
 
 /**

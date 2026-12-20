@@ -349,13 +349,28 @@ saves, challenges) stays untouched.
   that column: the shaft stops on top of it (or, within 2 rows of the
   surface, the old entrance ladder stays). The "drop a room here" target sits
   beside the shaft. No save change.
-- [ ] **P4.3 Secret-base secrets** — bookcase-door connector (looks solid
-  until a resident walks through), fireman pole, periscope room;
-  excavatable dirt treasures that become museum displays; Base-o-pedia
-  collection book.
-- [ ] **P4.4 Resident life** — destination behaviors: sleep in beds at
-  night, swim in pools, sit on couches, watch the theater screen, a pet
-  that follows a resident around.
+- [ ] **P4.3 Secret-base secrets** — split in two:
+  - [ ] **P4.3a Secret connectors** — bookcase-door connector (looks solid
+    until a resident walks through), fireman pole (one-way down).
+  - [ ] **P4.3b Digging & collecting** — excavatable dirt treasures that
+    become museum displays; Base-o-pedia collection book; periscope room
+    (likely the first save-format bump since v2).
+- [x] **P4.4 Resident life** (pulled ahead of P4.3) — residents go places
+  for a reason. `core/activities.ts` (tested): every room kind → an
+  activity (sleep / sit / watch / swim / bounce / use / play) with appeal +
+  duration (a test makes new kinds declare one); weighted destination pick
+  (closer rooms favoured; at bedtime only free beds), BFS `nextHop` routing.
+  Painters mark ACTIVITY SPOTS while painting (`render/spots.ts`: beds,
+  couches, beanbags, theater seats, pool water, trampoline beds), cached with
+  the sprite. Residents route hop by hop (doors, hatches, elevator rides),
+  claim a free slot (residents en route count as taken) and act it out:
+  tucked under the blanket with rising Zzz (until dawn), seated side-on
+  (couch-mates face each other), swimming laps head-and-shoulders above the
+  water, bouncing, tinkering, running drills. No free bed → night owl. Disco
+  wakes everyone. Pets: each pet store (max 2) adopts a dog, then a cat, that
+  trails its owner (carried up ladders, rides the lift, sleeps at the foot of
+  the bed, waits on the pool deck). The core-shaft car got quicker (640 px/s,
+  shorter holds) now that errands lean on it.
 - [ ] **P4.5 Visitors & events** — inspector spy tours the base and leaves
   a silly report card; delivery drone drops a free decor prop; meteor
   shower at night; lost dog appears if you have a pet store.

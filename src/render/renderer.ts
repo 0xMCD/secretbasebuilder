@@ -18,7 +18,7 @@ import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './ca
 import {
   beginSpriteBudget, endSpriteBudget, getSprite, getSpriteBudgeted, initSprites, spriteCacheStats, variantForId,
 } from './sprites';
-import { drawDayNight, drawEnvironment, drawWeather, glowAmount } from './environment';
+import { drawDayNight, drawEnvironment, drawWeather, glowAmount, nightAmount } from './environment';
 import { drawExcavation, drawNightGlow } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawFx, fxSeed } from './fx';
@@ -388,7 +388,7 @@ function draw(): void {
   };
   // Residents only make noise where you're looking, and footsteps only when
   // you're zoomed in close enough to see feet.
-  updateAgents(roomPlacements, dt, env, { view: viewRect, footsteps: cam.zoom > 0.6 });
+  updateAgents(roomPlacements, dt, env, nightAmount(t), { view: viewRect, footsteps: cam.zoom > 0.6 });
   drawCarsBack(c);
   drawAgents(c);
   drawCarsFront(c); // riders stand inside the cab, behind its glass

@@ -8,12 +8,15 @@ import type { ModuleDef } from '../core/types';
 import { ART_CELL } from '../core/grid';
 import { getTheme, spriteKey } from '../core/catalog';
 import type { FxHint } from './fx';
+import type { Spot } from './spots';
 import { generateModuleSprite } from './procedural/moduleSprite';
 
 export interface SpriteEntry {
   image: CanvasImageSource;
   /** Ambient-animation hints the renderer replays each frame (render/fx.ts). */
   fx: FxHint[];
+  /** Where residents can sleep/sit/swim… in this room (render/spots.ts). */
+  spots: Spot[];
 }
 
 /**
@@ -82,6 +85,11 @@ export async function initSprites(requestRedraw: () => void): Promise<void> {
   }
 }
 
+/** The cached sprite if it's already been generated, else null (never paints). */
+export function peekSprite(def: ModuleDef, themeId: string, variant = 0): SpriteEntry | null {
+  return cache.get(`${spriteKey(def, themeId)}#${variant}`) ?? null;
+}
+
 /**
  * Returns the sprite for a def+theme+variant synchronously. If final art
  * exists but isn't loaded yet, returns the procedural placeholder now and
@@ -100,7 +108,7 @@ export function getSprite(def: ModuleDef, themeId: string, variant = 0): SpriteE
 
   const theme = getTheme(themeId);
   const generated = generateModuleSprite(def, themeId, theme!.palette, variant);
-  const placeholder: SpriteEntry = { image: generated.canvas, fx: generated.fx };
+  const placeholder: SpriteEntry = { image: generated.canvas, fx: generated.fx, spots: generated.spots };
   cacheSet(key, placeholder);
 
   if (finalArtKeys.has(baseKey)) {
@@ -108,7 +116,7 @@ export function getSprite(def: ModuleDef, themeId: string, variant = 0): SpriteE
     img.onload = () => {
       // Final PNG art replaces the look wholesale (all variants); procedural
       // fx hints no longer line up with it, so they're dropped.
-      for (let v = 0; v < SPRITE_VARIANTS; v++) cacheSet(`${baseKey}#${v}`, { image: img, fx: [] });
+      for (let v = 0; v < SPRITE_VARIANTS; v++) cacheSet(`${baseKey}#${v}`, { image: img, fx: [], spots: [] });
       thumbnailCache.delete(baseKey);
       onSpriteReady?.();
     };

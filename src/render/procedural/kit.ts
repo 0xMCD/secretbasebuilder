@@ -16,6 +16,7 @@
  */
 import type { ModuleDef, ThemePalette } from '../../core/types';
 import { drawSoftGlow, fx } from '../fx';
+import { spot } from '../spots';
 import type { Light } from './finish';
 import type { Rng } from './rng';
 
@@ -195,6 +196,8 @@ export function ceilingLamp(ctx: Ctx, pal: ThemePalette, theme: string, cx: numb
 /** Bed: sleep pod / four-poster / metal frame / quilted / round-glam. */
 export function bed(ctx: Ctx, pal: ThemePalette, theme: string, x: number, floor: number, w: number) {
   shadow(ctx, x, floor, w);
+  // residents sleep here at night, head on the pillow (left)
+  spot(ctx, { kind: 'sleep', x: x + 16, y: floor - (theme === 'tech' ? 32 : 40), w: w - 32, face: -1, color: pal.accent });
   switch (theme) {
     case 'tech': {
       // sleep pod: rounded capsule with glow rim + status panel
@@ -274,6 +277,8 @@ export function bed(ctx: Ctx, pal: ThemePalette, theme: string, x: number, floor
 /** Couch: glow bench / carved wood+fur / plain sofa / overstuffed / chaise. */
 export function couch(ctx: Ctx, pal: ThemePalette, theme: string, x: number, floor: number, w: number) {
   shadow(ctx, x, floor, w);
+  const seat = { tech: 44, fantasy: 48, glam: 40, realistic: 44 }[theme] ?? 48;
+  spot(ctx, { kind: 'sit', x: x + 18, y: floor - seat, w: w - 36, face: 1 });
   switch (theme) {
     case 'tech': {
       r(ctx, pal.furniture, x, floor - 60, w, 14); // floating back

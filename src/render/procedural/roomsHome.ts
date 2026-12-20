@@ -8,6 +8,7 @@ import {
   ring, rug, sconce, sh, shadow, shelf, table, type Ctx, type Interior, type Painter,
 } from './kit';
 import type { Rng } from './rng';
+import { spot } from '../spots';
 import { ART_CELL } from '../../core/grid';
 import type { ThemePalette } from '../../core/types';
 
@@ -481,6 +482,7 @@ export const chillP: Painter = (ctx, room, pal, rng) => {
   const n = room.w > 400 ? 3 : 2;
   for (let i = 0; i < n; i++) {
     beanbag(ctx, [pal.accent, pal.glow, pal.trim][i % 3], room.x + 24 + i * (room.w * 0.26), room.floor, 64);
+    spot(ctx, { kind: 'sit', x: room.x + 44 + i * (room.w * 0.26), y: room.floor - 26, w: 24, face: 1 });
   }
   // hanging egg chair (wider rooms)
   if (room.w > 560) {

@@ -121,6 +121,19 @@ verified before returning). `actions.connectRoom` applies a plan as its own
 undo step; the input layer calls it after placements (auto-dig preference in
 localStorage) and the inspector's Connect button calls it on demand.
 
+**Activity spots (`render/spots.ts`) + resident life (`core/activities.ts`,
+`render/agents.ts`):** painters mark furniture residents can use with
+`spot(ctx, { kind, x, y, w, face })` (beds in `kit.bed`, couches in
+`kit.couch`, beanbags, theater seats, pool water, trampoline beds) — mapped
+through the current transform like FxHints and cached with the sprite
+(`SpriteEntry.spots`; PNG overrides have none). `core/activities.ts` (pure,
+tested) maps room kinds → activities, picks destinations (`chooseDestination`,
+beds only at bedtime) and routes (`nextHop`, BFS over the agent graph's
+links). agents.ts claims spot slots (`${node}:${spot}:${slot}`), reads spots
+lazily (`peekSprite` while choosing, `getSprite` on arrival), draws the
+poses, and runs pets. The renderer passes the day/night clock
+(`nightAmount`) to `updateAgents`.
+
 **Ambient animation (`render/fx.ts`):** painters emit `FxHint`s while they
 paint (a `halo()` is also a breathing glow, a `wallScreen()` also flickers;
 water/lava/fish/sparkle hints are hand-placed). Hints are cached with the

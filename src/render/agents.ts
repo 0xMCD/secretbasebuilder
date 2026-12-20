@@ -8,6 +8,13 @@
  * Once a room is built under the surface hatch, the entrance shaft links it
  * to a SURFACE node: residents climb up, stroll around outside, pop into the
  * building's front door for a while ('away'), and come back down.
+ *
+ * Resident life (P4.4): most errands have a PURPOSE (core/activities.ts
+ * picks a room by what it's for; at night everyone heads for a bed). The
+ * resident routes there hop by hop over the graph, claims a free slot on one
+ * of the room's activity spots (painted furniture, see render/spots.ts) and
+ * does the thing — sleeps, sits, watches, swims, bounces, plays, tinkers —
+ * then picks the next errand. A pet store adopts a pet that tags along.
  */
 import { ART_CELL, COLS, allSeams, entranceTarget, placementRect, seamPassable } from '../core/grid';
 import { getDef } from '../core/catalog';
@@ -16,6 +23,12 @@ import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
 import { isCoreId } from '../core/coreShaft';
+import {
+  activityTime, BEDTIME, chooseDestination, hopsFrom, KIND_ACTIVITY, nextHop, WAKE,
+  type Activity, type Candidate,
+} from '../core/activities';
+import { spotSlots, type Spot, type SpotKind } from './spots';
+import { getSprite, peekSprite, variantForId } from './sprites';
 import { callCar, carState, holdCar, shaftOf, syncElevators, topStop, updateElevators } from './elevators';
 
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor (= elevators.STAND_OFF)
@@ -45,6 +58,10 @@ interface RoomNode {
   houseDoor?: number;
   /** Module kind (or 'surface') — elevators ding when someone arrives. */
   kind: string;
+  /** The placement behind a regular room (not shafts / the surface). */
+  place?: Placement;
+  /** Its activity spots in world px (resolved lazily from the sprite). */
+  spots?: Spot[];
 }
 
 interface Agent {
@@ -52,7 +69,24 @@ interface Agent {
   x: number;
   y: number;
   tx: number;
-  mode: 'idle' | 'walk' | 'climb' | 'away' | 'wait' | 'board' | 'ride';
+  mode: 'idle' | 'walk' | 'climb' | 'away' | 'wait' | 'board' | 'ride' | 'act';
+  /** Errand: the room node being headed for (null = just wandering). */
+  goal: string | null;
+  /** What to do there / what's being done now (mode 'act'). */
+  act: Activity | null;
+  /** Walking to the spot; the activity starts on arrival. */
+  pendingAct: boolean;
+  /** Claimed spot slot (released when done). */
+  claim: string | null;
+  /** Where the body rests while acting: seat / mattress / water line / mat. */
+  restY: number;
+  /** Swim/play: the span to move within. */
+  spanL: number;
+  spanR: number;
+  /** Bed blanket colour. */
+  blanket: string;
+  /** Facing while acting (beds: the pillow side). */
+  face: 1 | -1;
   /** Elevator trip: feet line to ride to (climbToId = node on arrival). */
   rideToY: number;
   pendingDoor: Door | null;
@@ -78,6 +112,39 @@ let rooms = new Map<string, RoomNode>();
 let agents: Agent[] = [];
 let signature = '';
 let partyUntil = 0;
+/** Undirected room links (doors + hatches) for errand routing. */
+let links = new Map<string, string[]>();
+/** Claimed spot slots: `${nodeId}:${spotIndex}:${slot}`. */
+const claims = new Set<string>();
+/** Pets adopted from pet stores (one per store, max 2). */
+let pets: Pet[] = [];
+
+interface Pet {
+  owner: number; // index into agents
+  cat: boolean;
+  coat: string;
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  phase: number;
+  moving: boolean;
+  pose: 'stand' | 'sit' | 'sleep' | 'carried' | 'hidden';
+}
+
+const DOG_COATS = ['#c98a4b', '#e8d3a8', '#6b4a2e', '#f2efe8'];
+const CAT_COATS = ['#ff9f43', '#6f6f7a', '#f5f5f5', '#2b2b30'];
+const PET_SPEED = 150; // a bit quicker than residents, so it catches up
+
+/** Which painted spots serve each activity. */
+const SPOT_FOR: Record<Activity, SpotKind[]> = {
+  sleep: ['sleep'],
+  sit: ['sit', 'watch'],
+  watch: ['watch', 'sit'],
+  swim: ['swim'],
+  bounce: ['bounce'],
+  use: [],
+  play: [],
+};
 
 /** Disco time: every resident drops what they're doing and dances. */
 export function startParty(seconds: number): void {
@@ -111,6 +178,7 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
       doors: [],
       hatches: [],
       kind: getDef(p.defId)!.kind,
+      place: id === p.id ? p : undefined, // merged shafts aren't destinations
     });
   }
   // seamPassable is the one shared rule: doorways only where both floors
@@ -148,6 +216,140 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
     });
     targetNode.hatches.push({ x: SHAFT_X, toId: SURFACE });
   }
+  links = new Map();
+  for (const r of rooms.values()) {
+    links.set(r.id, [...new Set([...r.doors.map((d) => d.toId), ...r.hatches.map((h) => h.toId)])]);
+  }
+}
+
+// --- errands (P4.4) ---
+
+/** A room's activity spots in world px: from the sprite if it's painted
+ * (generating it if `force`), else null = unknown yet. */
+function roomSpots(room: RoomNode, force: boolean): Spot[] | null {
+  if (room.spots) return room.spots;
+  if (!room.place) return (room.spots = []);
+  const def = getDef(room.place.defId)!;
+  const variant = variantForId(room.place.id);
+  const sprite = force ? getSprite(def, room.place.theme, variant) : peekSprite(def, room.place.theme, variant);
+  if (!sprite) return null;
+  const ox = room.place.x * ART_CELL;
+  const oy = room.place.y * ART_CELL;
+  room.spots = sprite.spots.map((sp) => ({ ...sp, x: sp.x + ox, y: sp.y + oy }));
+  return room.spots;
+}
+
+/** Free slots for an activity in a room (Infinity: done anywhere on the floor). */
+function freeSlots(room: RoomNode, act: Activity): number {
+  const kinds = SPOT_FOR[act];
+  if (kinds.length === 0) return Infinity;
+  const spots = roomSpots(room, false);
+  if (spots === null) return 1; // not painted yet: assume there's room
+  let free = 0;
+  let any = false;
+  spots.forEach((sp, i) => {
+    if (!kinds.includes(sp.kind)) return;
+    any = true;
+    for (let k = 0; k < spotSlots(sp); k++) if (!claims.has(`${room.id}:${i}:${k}`)) free++;
+  });
+  if (!any) return Infinity;
+  // residents already on their way there count as taken
+  for (const other of agents) if (other.goal === room.id && !other.claim && other.act === act) free--;
+  return Math.max(0, free);
+}
+
+/** Pick the next errand from where the resident stands. */
+function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
+  a.goal = null; // don't count ourselves as already headed somewhere
+  const cands: Candidate[] = [];
+  for (const [id, hops] of hopsFrom(links, room.id)) {
+    const r = rooms.get(id);
+    const ka = r?.place && KIND_ACTIVITY[r.kind];
+    if (!r || !ka) continue;
+    cands.push({ id, kind: r.kind, hops, free: freeSlots(r, ka.act) });
+  }
+  // no free bed at bedtime? stay up a while longer (night owl)
+  const pick = chooseDestination(cands, bedtime, Math.random) ?? (bedtime ? chooseDestination(cands, false, Math.random) : null);
+  a.goal = pick?.id ?? null;
+  a.act = pick?.act ?? null;
+}
+
+/** The link out of `room` toward the errand's goal (door preferred on this floor). */
+function linkToward(a: Agent, room: RoomNode): { door?: Door; hatch?: Hatch } | null {
+  if (!a.goal) return null;
+  const hop = nextHop(links, room.id, a.goal);
+  if (!hop) return null;
+  const doors = room.doors.filter((d) => d.toId === hop);
+  if (doors.length > 0) {
+    doors.sort((p, q) => Math.abs(p.y - a.y) - Math.abs(q.y - a.y) || Math.abs(p.x - a.x) - Math.abs(q.x - a.x));
+    return { door: doors[0] };
+  }
+  const hatch = room.hatches.find((h) => h.toId === hop);
+  return hatch ? { hatch } : null;
+}
+
+/** Arrived in the goal room: claim a slot and walk to it. False = nothing free. */
+function startActivity(a: Agent, room: RoomNode): boolean {
+  let act: Activity = a.act ?? KIND_ACTIVITY[room.kind]?.act ?? 'use';
+  const kinds = SPOT_FOR[act];
+  const spots = roomSpots(room, true)!;
+  let claimed = false;
+  if (kinds.length > 0) {
+    let any = false;
+    for (let i = 0; i < spots.length && !claimed; i++) {
+      const sp = spots[i];
+      if (!kinds.includes(sp.kind)) continue;
+      any = true;
+      const n = spotSlots(sp);
+      for (let k = 0; k < n; k++) {
+        const key = `${room.id}:${i}:${k}`;
+        if (claims.has(key)) continue;
+        claims.add(key);
+        a.claim = key;
+        const sw = sp.w / n;
+        a.spanL = sp.x + sw * k;
+        a.spanR = a.spanL + sw;
+        a.tx = a.spanL + sw / 2;
+        a.restY = sp.y;
+        a.face = sp.kind === 'sit' && n > 1 && k % 2 === 1 ? -1 : sp.face; // couch-mates chat
+        a.blanket = sp.color ?? a.shirt;
+        claimed = true;
+        break;
+      }
+    }
+    if (!claimed && any) return false; // every seat taken
+  }
+  if (!claimed) {
+    // no furniture for it (or final PNG art): do it on the floor
+    if (act !== 'sleep' && act !== 'play') act = 'use';
+    a.spanL = room.left;
+    a.spanR = room.right;
+    a.tx = room.left + Math.random() * (room.right - room.left);
+    a.restY = room.floorY;
+    a.face = Math.random() < 0.5 ? 1 : -1;
+    a.blanket = a.shirt;
+  }
+  a.act = act;
+  a.tx = Math.min(room.right, Math.max(room.left, a.tx));
+  a.pendingAct = true;
+  return true;
+}
+
+function beginAct(a: Agent, room: RoomNode): void {
+  a.mode = 'act';
+  a.dir = a.face;
+  a.timer = a.act === 'sleep' ? Infinity : activityTime(room.kind, Math.random);
+  if (a.act === 'play') a.tx = a.spanL + Math.random() * (a.spanR - a.spanL);
+}
+
+function endAct(a: Agent): void {
+  if (a.claim) claims.delete(a.claim);
+  a.claim = null;
+  a.goal = null;
+  a.act = null;
+  a.pendingAct = false;
+  a.mode = 'idle';
+  a.timer = 0.3 + Math.random() * 1.2;
 }
 
 function spawnAgent(seedIndex: number): Agent {
@@ -167,6 +369,15 @@ function spawnAgent(seedIndex: number): Agent {
     climbToY: 0,
     climbToId: '',
     rideToY: 0,
+    goal: null,
+    act: null,
+    pendingAct: false,
+    claim: null,
+    restY: 0,
+    spanL: 0,
+    spanR: 0,
+    blanket: '#888',
+    face: 1,
     timer: 0.5 + Math.random() * 2,
     dir: Math.random() < 0.5 ? 1 : -1,
     phase: Math.random() * 10,
@@ -183,6 +394,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   if (sig === signature) return;
   signature = sig;
   buildGraph(placements, env);
+  claims.clear();
   if (![...rooms.keys()].some((id) => id !== SURFACE && !isCoreId(id))) {
     agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
     return;
@@ -196,6 +408,10 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
       a.pendingDoor = null;
       a.pendingHatch = null;
       a.pendingHouse = false;
+      a.goal = null; // errands restart on the new layout
+      a.act = null;
+      a.pendingAct = false;
+      a.claim = null;
       a.x = Math.min(room.right, Math.max(room.left, a.x));
       a.y = room.floorY;
       if (a.mode !== 'idle') {
@@ -210,6 +426,82 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
   while (agents.length < want) agents.push(spawnAgent(agents.length));
   agents.length = want;
+  // one pet per pet store (max 2), each adopted by a resident
+  const stores = placements.filter((p) => getDef(p.defId)?.kind === 'petstore').length;
+  const petCount = Math.min(2, stores, agents.length);
+  pets = pets.filter((p) => p.owner < agents.length).slice(0, petCount);
+  while (pets.length < petCount) {
+    const owner = pets.length === 0 ? 0 : agents.length - 1;
+    const cat = pets.length % 2 === 1;
+    const coats = cat ? CAT_COATS : DOG_COATS;
+    pets.push({
+      owner,
+      cat,
+      coat: coats[Math.floor(Math.random() * coats.length)],
+      x: agents[owner].x - 30,
+      y: agents[owner].y,
+      dir: 1,
+      phase: 0,
+      moving: false,
+      pose: 'stand',
+    });
+  }
+}
+
+/** Pets trail their owner: underfoot while walking, carried up ladders,
+ * along for elevator rides, curled at the foot of the bed, waiting poolside. */
+function updatePets(dt: number): void {
+  for (const p of pets) {
+    const o = agents[p.owner];
+    if (!o) continue;
+    p.phase += dt * (p.moving ? 12 : 3);
+    if (o.mode === 'away') {
+      p.pose = 'hidden';
+      p.x = o.x;
+      p.y = o.y;
+      continue;
+    }
+    if (o.mode === 'climb') {
+      p.pose = 'carried';
+      p.x = o.x;
+      p.y = o.y;
+      continue;
+    }
+    const room = rooms.get(o.roomId);
+    const floor = room?.floorY ?? o.y;
+    let tx = o.x - o.dir * 34;
+    let ty = o.y;
+    let rest: Pet['pose'] = 'sit';
+    if (o.mode === 'act') {
+      if (o.act === 'sleep') {
+        tx = o.x - o.face * 50; // at the foot of the bed
+        ty = o.restY;
+        rest = 'sleep';
+      } else if (o.act === 'swim') {
+        tx = room ? room.left + 16 : o.x; // waits on the dry deck
+        ty = floor;
+      } else if (o.act === 'play') {
+        tx = o.x - o.dir * 40; // joins in
+        ty = floor;
+      } else {
+        tx = o.x + 30;
+        ty = floor;
+      }
+    }
+    if (room) tx = Math.min(room.right + 20, Math.max(room.left - 20, tx));
+    if (Math.abs(p.x - o.x) > 700 || Math.abs(p.y - ty) > 400) p.x = tx; // fell behind: catch up
+    const d = tx - p.x;
+    p.moving = Math.abs(d) > 4;
+    if (p.moving) {
+      p.dir = d > 0 ? 1 : -1;
+      p.x += p.dir * Math.min(Math.abs(d), PET_SPEED * dt);
+      p.pose = 'stand';
+    } else {
+      p.dir = o.x >= p.x ? 1 : -1;
+      p.pose = rest;
+    }
+    p.y = ty;
+  }
 }
 
 /** What the player can currently hear: the visible world rect + whether
@@ -238,6 +530,12 @@ function startRide(a: Agent, toY: number, toId: string): void {
 /** Just arrived inside a shaft above its bottom floor: pick a landing (another
  * floor's doorway, or the bottom) and ride there. */
 function rideOnward(a: Agent, room: RoomNode): void {
+  const toward = linkToward(a, room);
+  if (toward?.door) {
+    a.pendingDoor = toward.door; // on an errand: ride to the right landing
+    startRide(a, toward.door.y, room.id);
+    return;
+  }
   const others = room.doors.filter((d) => Math.abs(d.y - a.y) > 1);
   if (others.length > 0 && Math.random() < 0.75) {
     a.pendingDoor = others[Math.floor(Math.random() * others.length)];
@@ -275,16 +573,33 @@ function arrive(a: Agent, audible: boolean): void {
   }
 }
 
-export function updateAgents(placements: Placement[], dt: number, env: EnvironmentDef, listen?: Listener): void {
+/**
+ * Steps every resident. `night` is the day/night clock (environment
+ * nightAmount: 0 = noon … 1 = midnight) — it decides bedtime.
+ */
+export function updateAgents(
+  placements: Placement[],
+  dt: number,
+  env: EnvironmentDef,
+  night: number,
+  listen?: Listener,
+): void {
   sync(placements, env);
   updateElevators(dt);
   const audible = (a: Agent) =>
     !!listen && a.x > listen.view.x0 && a.x < listen.view.x1 && a.y > listen.view.y0 && a.y < listen.view.y1;
   const party = performance.now() < partyUntil;
+  const bedtime = night > BEDTIME;
   for (const a of agents) {
     const room = rooms.get(a.roomId);
     if (!room) continue;
-    a.phase += dt * (a.mode === 'walk' || a.mode === 'board' ? 9 : a.mode === 'climb' ? 6 : party ? 10 : 1.5);
+    const speed =
+      a.mode === 'walk' || a.mode === 'board' ? 9
+      : a.mode === 'climb' ? 6
+      : a.mode === 'act' ? (a.act === 'play' ? 13 : a.act === 'bounce' ? 3.2 : a.act === 'swim' ? 4 : a.act === 'use' ? 5 : 1.5)
+      : party ? 10 : 1.5;
+    a.phase += dt * speed;
+    if (party && a.mode === 'act') endAct(a); // the disco wakes everyone up
     if (party && a.mode === 'idle') a.timer = Math.max(a.timer, 0.5); // stay put and dance
     if (a.mode === 'away') {
       a.timer -= dt;
@@ -302,8 +617,36 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
           a.pendingHatch = room.hatches[Math.floor(Math.random() * room.hatches.length)];
           a.tx = a.pendingHatch.x;
         };
-        if (room.id === SURFACE) {
-          if (room.houseDoor !== undefined && roll < 0.4) {
+        // Purposeful errand first (always at bedtime): route to a room that's
+        // for something, or start the activity if this is the room.
+        if (room.id !== SURFACE && !a.goal && (bedtime || Math.random() < 0.65)) pickGoal(a, room, bedtime);
+        let errand = false;
+        if (room.id !== SURFACE && a.goal) {
+          if (a.goal === room.id) {
+            errand = startActivity(a, room);
+          } else {
+            const toward = linkToward(a, room);
+            if (toward?.door) {
+              a.pendingDoor = toward.door;
+              a.tx = toward.door.x;
+              errand = true;
+            } else if (toward?.hatch) {
+              a.pendingHatch = toward.hatch;
+              a.tx = toward.hatch.x;
+              errand = true;
+            }
+          }
+          if (!errand) {
+            a.goal = null; // can't get there (or it's full): wander instead
+            a.act = null;
+          }
+        }
+        if (errand) {
+          // set above
+        } else if (room.id === SURFACE) {
+          if (bedtime && room.hatches.length > 0 && roll < 0.8) {
+            pickHatch(); // getting late: head back down
+          } else if (room.houseDoor !== undefined && roll < 0.4) {
             a.pendingHouse = true; // pop inside the building for a bit
             a.tx = room.houseDoor;
           } else if (roll < 0.7) {
@@ -311,7 +654,7 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
           } else {
             a.tx = room.left + Math.random() * (room.right - room.left);
           }
-        } else if (room.hatches.some((h) => h.toId === SURFACE) && roll < 0.2) {
+        } else if (!bedtime && room.hatches.some((h) => h.toId === SURFACE) && roll < 0.2) {
           a.pendingHatch = room.hatches.find((h) => h.toId === SURFACE)!; // up to the surface
           a.tx = a.pendingHatch.x;
         } else if (roll < 0.5 && room.doors.length > 0) {
@@ -330,6 +673,11 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
       if (listen?.footsteps && audible(a)) sfx.footstep();
       if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
         a.x = a.tx;
+        if (a.pendingAct) {
+          a.pendingAct = false;
+          beginAct(a, room);
+          continue;
+        }
         if (a.pendingHouse) {
           a.pendingHouse = false;
           a.mode = 'away';
@@ -403,6 +751,32 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
         a.y = a.climbToY;
         arrive(a, audible(a));
       }
+    } else if (a.mode === 'act') {
+      if (a.act === 'sleep') {
+        // sleep through the night; get up (staggered) once it fades
+        if (night < WAKE) {
+          if (a.timer === Infinity) a.timer = Math.random() * 3;
+          a.timer -= dt;
+        }
+      } else {
+        a.timer -= dt;
+      }
+      if (a.act === 'play') {
+        // run drills across the court/field/park
+        a.x += WALK_SPEED * 1.5 * dt * a.dir;
+        if (listen?.footsteps && audible(a)) sfx.footstep();
+        if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
+          a.x = a.tx;
+          a.tx = a.spanL + Math.random() * (a.spanR - a.spanL);
+          a.dir = a.tx >= a.x ? 1 : -1;
+        }
+      } else if (a.act === 'swim') {
+        // laps within the lane
+        a.x += 34 * dt * a.dir;
+        if (a.x > a.spanR - 8) a.dir = -1;
+        else if (a.x < a.spanL + 8) a.dir = 1;
+      }
+      if (a.timer <= 0) endAct(a);
     } else if (a.mode === 'wait') {
       const key = shaftOf(a.roomId);
       const car = key ? carState(key) : null;
@@ -438,99 +812,298 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
       }
     }
   }
+  updatePets(dt);
 }
 
-/** Draws all agents in ART_CELL world space (~66px tall pixel people). */
 /** Residents are drawn 25% larger than their 66px base design. */
 const SCALE = 1.25;
 type Part = [number, number, number, number]; // local rect: x, y (feet = 0), w, h
 
+interface Pose {
+  legs: Part[];
+  arms: Part[];
+  body: Part;
+  head: Part;
+  eyesClosed?: boolean;
+}
+
+const STAND_BODY: Part = [-10, -46, 20, 26];
+const STAND_HEAD: Part = [-8, -64, 16, 18];
+const STILL_LEGS: Part[] = [[-8, -20, 7, 20], [1, -20, 7, 20]];
+const STILL_ARMS: Part[] = [[-14, -44, 5, 18], [9, -44, 5, 18]];
+
+/** One outlined pixel person at the current transform's origin (= feet). */
+function drawFigure(c: CanvasRenderingContext2D, a: Agent, pose: Pose): void {
+  const { legs, arms, body, head } = pose;
+  c.save();
+  c.scale(SCALE, SCALE);
+  // outline pass: every part, expanded, in near-black
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  for (const [px, py, pw, ph] of [...legs, ...arms, body, head]) c.fillRect(px - 1.6, py - 1.6, pw + 3.2, ph + 3.2);
+  // fill pass
+  const cloth = a.spy ? '#1c222b' : a.shirt;
+  c.fillStyle = a.spy ? '#14181d' : a.pants;
+  for (const [px, py, pw, ph] of legs) c.fillRect(px, py, pw, ph);
+  c.fillStyle = '#2a2420'; // shoes
+  for (const [px, py, pw, ph] of legs) c.fillRect(px - 1, py + ph - 3, pw + 2, 3);
+  c.fillStyle = cloth;
+  c.fillRect(...body);
+  for (const [px, py, pw, ph] of arms) c.fillRect(px, py, pw, ph);
+  c.fillStyle = a.skin; // hands
+  for (const [px, py, pw, ph] of arms) c.fillRect(px, py + ph - 4, pw, 4);
+  c.fillStyle = 'rgba(255,255,255,0.18)'; // lit side
+  c.fillRect(body[0], body[1], 3, body[3]);
+  if (a.spy) {
+    c.fillStyle = '#e8eef5';
+    c.fillRect(-2, body[1], 4, 10); // shirt V
+    c.fillStyle = '#8e2f3c';
+    c.fillRect(-1, body[1] + 2, 2, 12); // tie
+  }
+  const hy = head[1];
+  c.fillStyle = a.skin;
+  c.fillRect(...head);
+  c.fillStyle = a.spy ? '#14181d' : a.pants; // hair
+  c.fillRect(-8, hy, 16, 5);
+  c.fillRect(a.dir === 1 ? -8 : 5, hy + 4, 3, 4); // hair falls behind the face
+  const look = a.dir === 1 ? 2 : 0;
+  if (pose.eyesClosed) {
+    c.fillStyle = '#14181d';
+    c.fillRect(-5 + look, hy + 9, 3, 1); // closed eyes
+    c.fillRect(2 + look, hy + 9, 3, 1);
+  } else if (a.spy) {
+    c.fillStyle = '#14181d';
+    c.fillRect(-8, hy + 7, 16, 5); // shades
+    c.fillStyle = '#38e1ff';
+    c.fillRect(-6, hy + 8, 4, 2);
+    c.fillRect(2, hy + 8, 4, 2);
+  } else {
+    c.fillStyle = '#14181d';
+    c.fillRect(-5 + look, hy + 7, 2, 3); // eyes
+    c.fillRect(2 + look, hy + 7, 2, 3);
+  }
+  if (!a.spy || pose.eyesClosed) {
+    c.fillStyle = 'rgba(232,106,90,0.45)';
+    c.fillRect(-6 + look, hy + 12, 3, 2); // rosy cheeks
+    c.fillRect(4 + look, hy + 12, 3, 2);
+  }
+  c.restore();
+}
+
+/** A pixel "Z" (sleep bubble) of size s at (x, y). */
+function zee(c: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  const t = Math.max(2, Math.round(s / 4));
+  c.fillRect(x, y, s, t);
+  c.fillRect(x, y + s - t, s, t);
+  for (let i = 1; i < 3; i++) c.fillRect(x + s - t - (i * (s - t)) / 3, y + (i * (s - t)) / 3, t, t);
+}
+
+/** Tucked into bed: lying on the mattress under the blanket, Zzz rising. */
+function drawSleeper(c: CanvasRenderingContext2D, a: Agent, now: number): void {
+  const x = Math.round(a.x);
+  const y = Math.round(a.restY);
+  const f = a.face; // the pillow side
+  c.save();
+  c.translate(x - f * 40, y - 18); // feet end; the head lies toward f
+  c.rotate(f === -1 ? -Math.PI / 2 : Math.PI / 2);
+  drawFigure(c, a, { legs: STILL_LEGS, arms: STILL_ARMS, body: STAND_BODY, head: STAND_HEAD, eyesClosed: true });
+  c.restore();
+  // blanket from the shoulders to past the toes
+  const bx0 = f === -1 ? x - 12 : x - 46;
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  c.fillRect(bx0 - 2, y - 38, 60, 38);
+  c.fillStyle = a.blanket;
+  c.fillRect(bx0, y - 36, 56, 34);
+  c.fillStyle = 'rgba(255,255,255,0.22)';
+  c.fillRect(bx0, y - 36, 56, 4);
+  c.fillStyle = 'rgba(0,0,0,0.18)';
+  c.fillRect(bx0, y - 10, 56, 8);
+  // Zzz drifting up from the head
+  const hx = x + f * 30;
+  for (let i = 0; i < 3; i++) {
+    const t = (now / 2400 + i / 3 + (a.phase % 1)) % 1;
+    const sz = Math.round(7 + t * 7);
+    c.globalAlpha = Math.min(1, (1 - t) * 1.6);
+    const zx = Math.round(hx + f * (6 + t * 16) - sz / 2);
+    const zy = Math.round(y - 52 - t * 46);
+    c.fillStyle = 'rgba(16,20,26,0.8)';
+    zee(c, zx + 2, zy + 2, sz);
+    c.fillStyle = '#e8eef5';
+    zee(c, zx, zy, sz);
+  }
+  c.globalAlpha = 1;
+}
+
 /** Draws all agents in ART_CELL world space: outlined pixel people with a
- * two-frame walk, so they read at any zoom and against any room. */
+ * two-frame walk and a pose per activity, so they read at any zoom. */
 export function drawAgents(c: CanvasRenderingContext2D): void {
   const party = performance.now() < partyUntil;
+  const now = performance.now();
   for (const a of agents) {
     if (a.mode === 'away') continue; // inside the building
+    const acting = a.mode === 'act' ? a.act : null;
+    if (acting === 'sleep') {
+      drawSleeper(c, a, now);
+      continue;
+    }
     const dancing = party && a.mode !== 'climb';
     const bounce = dancing ? Math.abs(Math.sin(a.phase * 1.6)) * 9 : 0;
     const step = Math.floor(a.phase / 1.6) % 2; // 2-frame walk/climb cycle
+    const walking = a.mode === 'walk' || a.mode === 'board' || acting === 'play';
     const x = Math.round(a.x);
-    const feet = Math.round(a.y - bounce);
-    c.fillStyle = 'rgba(0,0,0,0.22)';
-    c.fillRect(x - 15, Math.round(a.y) - 3, 30, 4); // ground shadow
+    let feet = Math.round(a.y - bounce);
+    let shadowY: number | null = Math.round(a.y);
+    let shadowW = 30;
+    let waterY: number | null = null;
+    let pose: Pose = { legs: STILL_LEGS, arms: STILL_ARMS, body: STAND_BODY, head: STAND_HEAD };
 
-    // legs: walking alternates a planted leg and a lifted, swung one
-    let legs: Part[];
-    if (a.mode === 'walk' || a.mode === 'board') {
-      legs = step === 0
-        ? [[-10, -20, 7, 20], [2, -22, 7, 20]]
-        : [[-7, -22, 7, 20], [-1, -20, 7, 20]];
+    if (acting === 'sit' || acting === 'watch') {
+      // seated, side on (origin = seat line): thighs forward, shins down
+      feet = Math.round(a.restY);
+      shadowY = null;
+      const m = (p: Part): Part => (a.dir === 1 ? p : [-p[0] - p[2], p[1], p[2], p[3]]);
+      pose = {
+        legs: [m([-2, -7, 18, 7]), m([10, -7, 7, 18])],
+        arms: [m([-12, -24, 5, 16]), m([4, -22, 12, 5])], // one hand in the lap
+        body: m([-10, -26, 18, 26]),
+        head: m([-8, -44, 16, 18]),
+      };
+    } else if (acting === 'swim') {
+      // treading water: only head + shoulders above the line, arms stroking
+      waterY = Math.round(a.restY);
+      feet = waterY + 34;
+      shadowY = null;
+      pose.arms = step === 0 ? [[-14, -62, 5, 16], [9, -40, 5, 14]] : [[-14, -40, 5, 14], [9, -62, 5, 16]];
+    } else if (acting === 'bounce') {
+      const lift = Math.abs(Math.sin(a.phase)) * 80;
+      feet = Math.round(a.restY - lift);
+      shadowY = Math.round(a.restY);
+      shadowW = Math.round(30 - lift * 0.2);
+      pose.arms = lift > 24 ? [[-15, -64, 5, 18], [10, -64, 5, 18]] : STILL_ARMS;
+      pose.legs = lift > 40 ? [[-8, -24, 7, 16], [1, -24, 7, 16]] : STILL_LEGS; // knees tucked
+    } else if (acting === 'use') {
+      // busy hands: tinkering with whatever the room has
+      const up = Math.sin(a.phase * 2) > 0;
+      pose.arms = a.dir === 1
+        ? [[-14, -44, 5, 18], [9, up ? -46 : -42, 14, 5]]
+        : [[-19, up ? -46 : -42, 14, 5], [9, -44, 5, 18]];
+    } else if (walking) {
+      pose.legs = step === 0 ? [[-10, -20, 7, 20], [2, -22, 7, 20]] : [[-7, -22, 7, 20], [-1, -20, 7, 20]];
+      pose.arms = step === 0 ? [[-14, -46, 5, 18], [9, -42, 5, 18]] : [[-14, -42, 5, 18], [9, -46, 5, 18]];
     } else if (a.mode === 'climb') {
-      legs = step === 0 ? [[-8, -24, 7, 20], [1, -20, 7, 20]] : [[-8, -20, 7, 20], [1, -24, 7, 20]];
-    } else {
-      legs = [[-8, -20, 7, 20], [1, -20, 7, 20]];
-    }
-    // arms: swing opposite the legs; up while climbing; one waves at the disco
-    let arms: Part[];
-    if (a.mode === 'climb') {
-      arms = step === 0 ? [[-14, -60, 5, 16], [9, -56, 5, 16]] : [[-14, -56, 5, 16], [9, -60, 5, 16]];
+      pose.legs = step === 0 ? [[-8, -24, 7, 20], [1, -20, 7, 20]] : [[-8, -20, 7, 20], [1, -24, 7, 20]];
+      pose.arms = step === 0 ? [[-14, -60, 5, 16], [9, -56, 5, 16]] : [[-14, -56, 5, 16], [9, -60, 5, 16]];
     } else if (dancing) {
       const wave = Math.sin(a.phase * 1.6) > 0;
-      arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
-    } else if (a.mode === 'walk' || a.mode === 'board') {
-      arms = step === 0 ? [[-14, -46, 5, 18], [9, -42, 5, 18]] : [[-14, -42, 5, 18], [9, -46, 5, 18]];
-    } else {
-      arms = [[-14, -44, 5, 18], [9, -44, 5, 18]];
+      pose.arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
     }
-    const body: Part = [-10, -46, 20, 26];
-    const head: Part = [-8, -64, 16, 18];
 
+    if (shadowY !== null) {
+      c.fillStyle = 'rgba(0,0,0,0.22)';
+      c.fillRect(x - shadowW / 2, shadowY - 3, shadowW, 4); // ground shadow
+    }
     c.save();
+    if (waterY !== null) {
+      c.beginPath();
+      c.rect(x - 60, waterY - 140, 120, 140); // the rest is under water
+      c.clip();
+    }
     c.translate(x, feet);
-    c.scale(SCALE, SCALE);
-    // outline pass: every part, expanded, in near-black
-    c.fillStyle = 'rgba(16,20,26,0.92)';
-    for (const [px, py, pw, ph] of [...legs, ...arms, body, head]) c.fillRect(px - 1.6, py - 1.6, pw + 3.2, ph + 3.2);
-    // fill pass
-    const cloth = a.spy ? '#1c222b' : a.shirt;
-    c.fillStyle = a.spy ? '#14181d' : a.pants;
-    for (const [px, py, pw, ph] of legs) c.fillRect(px, py, pw, ph);
-    c.fillStyle = '#2a2420'; // shoes
-    for (const [px, py, pw] of legs) c.fillRect(px - 1, py + 17, pw + 2, 3);
-    c.fillStyle = cloth;
-    c.fillRect(...body);
-    for (const [px, py, pw, ph] of arms) c.fillRect(px, py, pw, ph);
-    c.fillStyle = a.skin; // hands
-    for (const [px, py, pw, ph] of arms) c.fillRect(px, py + ph - 4, pw, 4);
-    c.fillStyle = 'rgba(255,255,255,0.18)'; // lit side
-    c.fillRect(body[0], body[1], 3, body[3]);
-    if (a.spy) {
-      c.fillStyle = '#e8eef5';
-      c.fillRect(-2, -46, 4, 10); // shirt V
-      c.fillStyle = '#8e2f3c';
-      c.fillRect(-1, -44, 2, 12); // tie
-    }
-    c.fillStyle = a.skin;
-    c.fillRect(...head);
-    c.fillStyle = a.spy ? '#14181d' : a.pants; // hair
-    c.fillRect(-8, -64, 16, 5);
-    c.fillRect(a.dir === 1 ? -8 : 5, -60, 3, 4); // hair falls behind the face
-    if (a.spy) {
-      c.fillStyle = '#14181d';
-      c.fillRect(-8, -57, 16, 5); // shades
-      c.fillStyle = '#38e1ff';
-      c.fillRect(-6, -56, 4, 2);
-      c.fillRect(2, -56, 4, 2);
-    } else {
-      c.fillStyle = '#14181d';
-      const look = a.dir === 1 ? 2 : 0;
-      c.fillRect(-5 + look, -57, 2, 3); // eyes
-      c.fillRect(2 + look, -57, 2, 3);
-      c.fillStyle = 'rgba(232,106,90,0.45)';
-      c.fillRect(-6 + look, -52, 3, 2); // rosy cheeks
-      c.fillRect(4 + look, -52, 3, 2);
-    }
+    drawFigure(c, a, pose);
     c.restore();
+    if (waterY !== null) {
+      // ripples around the swimmer
+      const wob = Math.sin(a.phase * 2) * 3;
+      c.fillStyle = 'rgba(255,255,255,0.7)';
+      c.fillRect(x - 24 + wob, waterY - 2, 14, 3);
+      c.fillRect(x + 10 - wob, waterY - 2, 14, 3);
+      c.fillStyle = 'rgba(255,255,255,0.35)';
+      c.fillRect(x - a.dir * 40, waterY, 18, 2); // wake
+    }
+  }
+  for (const p of pets) drawPet(c, p, now);
+}
+
+type ColoredPart = [number, number, number, number, string];
+
+/** A side-view dog or cat (faces right in local space; mirrored by dir). */
+function drawPet(c: CanvasRenderingContext2D, p: Pet, now: number): void {
+  if (p.pose === 'hidden') return;
+  const owner = agents[p.owner];
+  let x = Math.round(p.x);
+  let y = Math.round(p.y);
+  if (p.pose === 'carried' && owner) {
+    x = Math.round(owner.x + owner.dir * 4); // tucked under an arm
+    y = Math.round(owner.y - 40);
+  }
+  const coat = p.coat;
+  const dark = 'rgba(0,0,0,0.35)';
+  const step = Math.floor(p.phase / 1.6) % 2;
+  const wag = Math.sin(p.phase * 3) > 0 ? -1 : 1;
+  let parts: ColoredPart[];
+  if (p.pose === 'sleep') {
+    parts = [
+      [-12, -10, 24, 10, coat], // curled up
+      [6, -12, 10, 8, coat],
+      [-12, -3, 22, 3, dark], // tail wrapped round
+      [10, -9, 3, 1, '#14181d'], // closed eye
+    ];
+  } else if (p.cat) {
+    const legs: ColoredPart[] = p.moving
+      ? [[-10, step ? -7 : -6, 3, step ? 7 : 6, coat], [-5, -7, 3, 7, coat], [4, -7, 3, 7, coat], [8, step ? -6 : -7, 3, step ? 6 : 7, coat]]
+      : [[-9, -7, 3, 7, coat], [6, -7, 3, 7, coat]];
+    parts = [
+      ...legs,
+      [-12, -15, 22, 8, coat], // body
+      [-15, p.pose === 'sit' ? -26 : -28, 3, 14, coat], // tail up
+      [-15 + (wag > 0 ? 0 : 1), p.pose === 'sit' ? -28 : -30, 6, 3, coat], // tail tip
+      [8, -23, 11, 10, coat], // head
+      [9, -26, 3, 3, coat], // ears
+      [15, -26, 3, 3, coat],
+      [15, -20, 2, 2, '#7fc95c'], // eye
+      [18, -17, 2, 1, '#ff8fdc'], // nose
+    ];
+  } else {
+    const legs: ColoredPart[] = p.moving
+      ? [[-12, step ? -8 : -7, 4, step ? 8 : 7, coat], [-6, -8, 4, 8, coat], [4, -8, 4, 8, coat], [9, step ? -7 : -8, 4, step ? 7 : 8, coat]]
+      : p.pose === 'sit'
+        ? [[-10, -6, 6, 6, coat], [6, -10, 4, 10, coat]]
+        : [[-12, -8, 4, 8, coat], [9, -8, 4, 8, coat]];
+    const sitting = p.pose === 'sit';
+    parts = [
+      ...legs,
+      sitting ? [-10, -18, 18, 12, coat] : [-14, -18, 28, 10, coat], // body
+      sitting ? [-15, -8 + wag, 6, 3, coat] : [-19, -20 + wag * 2, 6, 3, coat], // wagging tail
+      [sitting ? 4 : 10, sitting ? -28 : -26, 12, 11, coat], // head
+      [sitting ? 14 : 20, sitting ? -23 : -21, 5, 5, coat], // snout
+      [sitting ? 5 : 11, sitting ? -29 : -27, 4, 9, dark], // floppy ear
+      [sitting ? 11 : 17, sitting ? -25 : -23, 2, 2, '#14181d'], // eye
+      [sitting ? 18 : 24, sitting ? -23 : -21, 2, 2, '#14181d'], // nose
+    ];
+  }
+  if (p.pose !== 'carried') {
+    c.fillStyle = 'rgba(0,0,0,0.2)';
+    c.fillRect(x - 14, y - 2, 28, 3);
+  }
+  c.save();
+  c.translate(x, y);
+  c.scale(p.dir * SCALE, SCALE);
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  for (const [px, py, pw, ph] of parts) c.fillRect(px - 1.4, py - 1.4, pw + 2.8, ph + 2.8);
+  for (const [px, py, pw, ph, col] of parts) {
+    c.fillStyle = col === dark ? coat : col;
+    c.fillRect(px, py, pw, ph);
+    if (col === dark) {
+      c.fillStyle = dark;
+      c.fillRect(px, py, pw, ph);
+    }
+  }
+  c.restore();
+  if (p.pose === 'sleep') {
+    const t = (now / 2600 + p.phase) % 1;
+    c.globalAlpha = 1 - t;
+    c.fillStyle = '#e8eef5';
+    zee(c, Math.round(x + p.dir * 10), Math.round(y - 22 - t * 26), 6);
+    c.globalAlpha = 1;
   }
 }
 
@@ -541,11 +1114,13 @@ export function agentCount(): number {
 
 /** Dev probe (?perf): where everyone is, what they're doing, and the graph. */
 export function agentDebug(): {
-  agents: { roomId: string; mode: string }[];
+  agents: { roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
+  pets: { owner: number; cat: boolean; pose: string }[];
   rooms: { id: string; doors: string[]; hatches: string[] }[];
 } {
   return {
-    agents: agents.map((a) => ({ roomId: a.roomId, mode: a.mode })),
+    agents: agents.map((a) => ({ roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
+    pets: pets.map((p) => ({ owner: p.owner, cat: p.cat, pose: p.pose })),
     rooms: [...rooms.values()].map((r) => ({
       id: r.id,
       doors: r.doors.map((d) => d.toId),

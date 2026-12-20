@@ -4,6 +4,7 @@
  * junglegym · football · soccer · basketball · baseball
  */
 import { fx } from '../fx';
+import { spot } from '../spots';
 import type { Rng } from './rng';
 import {
   ceilingLamp, couch, disc, figure, floodLight, halo, hl, pixelText, r, ring, rug, scoreboard,
@@ -298,6 +299,7 @@ export const theaterP: Painter = (ctx, room, pal) => {
       hl(ctx, seatX, seatY - 40, 20, 4);
       r(ctx, '#6a222d', seatX + 2, seatY - 14, 22, 8); // cushion
       r(ctx, '#5a1c26', seatX + 18, seatY - 26, 6, 14); // armrest
+      spot(ctx, { kind: 'watch', x: seatX, y: seatY - 14, w: 22, face: -1 }); // facing the screen
     }
   }
   // projector + beam
@@ -333,6 +335,7 @@ export const poolP: Painter = (ctx, room, pal, rng) => {
   r(ctx, '#7fd4d4', bx - 10, room.floor - 34, bw + 20, 8); // coping
   r(ctx, '#1e6a8a', bx, room.floor - 26, bw, 26); // basin
   r(ctx, '#3aa5c9', bx + 4, room.floor - 22, bw - 8, 18); // water
+  spot(ctx, { kind: 'swim', x: bx + 24, y: room.floor - 22, w: bw - 48, face: 1 });
   for (let wx = bx + 10; wx < bx + bw - 20; wx += rng.int(30, 60)) {
     hl(ctx, wx, room.floor - 20 + rng.int(0, 10), rng.int(10, 24), 2, 0.4); // shimmer
   }
@@ -547,6 +550,7 @@ export const trampolineP: Painter = (ctx, room, pal, rng) => {
   for (let i = 0; i < n; i++) {
     const x = cx0 + i * bw;
     r(ctx, MAT, x + 8, bedTop + 2, bw - 16, 10); // mat (dipped where someone bounced)
+    spot(ctx, { kind: 'bounce', x: x + 16, y: bedTop + 2, w: bw - 32, face: 1 });
     if (i % 2 === 0) sh(ctx, x + bw * 0.3, bedTop + 8, bw * 0.4, 4, 0.4);
     for (let s = x + 10; s < x + bw - 12; s += 10) r(ctx, '#9aa5b1', s, bedTop + 2, 4, 3); // springs
     r(ctx, PAD, x - 8, bedTop - 4, 16, 18); // padded divider
