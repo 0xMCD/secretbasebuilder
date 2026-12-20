@@ -13,13 +13,13 @@ import { disc, halo, hl, r, ring, sh, type Painter } from './kit';
  */
 export const DECOR_META: Record<string, { scale: number; anchor: 'floor' | 'ceiling' }> = {
   plantpot: { scale: 0.72, anchor: 'floor' },
-  trophy: { scale: 0.58, anchor: 'floor' },
+  trophy: { scale: 0.8, anchor: 'floor' },
   banner: { scale: 0.95, anchor: 'ceiling' },
-  discoball: { scale: 0.62, anchor: 'ceiling' },
+  discoball: { scale: 0.85, anchor: 'ceiling' },
   sleepingpet: { scale: 0.66, anchor: 'floor' },
-  lavalamp: { scale: 0.48, anchor: 'floor' },
+  lavalamp: { scale: 0.78, anchor: 'floor' },
   painting: { scale: 0.75, anchor: 'ceiling' },
-  robobuddy: { scale: 0.62, anchor: 'floor' },
+  robobuddy: { scale: 0.9, anchor: 'floor' },
 };
 
 export const plantpotP: Painter = (ctx, room, pal) => {

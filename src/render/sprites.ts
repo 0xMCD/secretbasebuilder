@@ -117,11 +117,33 @@ export function getSprite(def: ModuleDef, themeId: string, variant = 0): SpriteE
   return placeholder;
 }
 
+// --- per-frame generation budget ---
+// Procedural sprites cost a few ms each (paint + finishing passes), so a
+// big base scrolling into view must not generate them all in one frame.
+// The renderer opens a budget each frame; past it, uncached sprites wait
+// (drawn as a plain stand-in) and fill in over the next frames.
+
+let budgetEnd = Infinity;
+
+export function beginSpriteBudget(ms: number): void {
+  budgetEnd = performance.now() + ms;
+}
+
+export function endSpriteBudget(): void {
+  budgetEnd = Infinity;
+}
+
+/** Cached sprite, or a freshly generated one if this frame's budget allows. */
+export function getSpriteBudgeted(def: ModuleDef, themeId: string, variant = 0): SpriteEntry | null {
+  if (!cache.has(`${spriteKey(def, themeId)}#${variant}`) && performance.now() > budgetEnd) return null;
+  return getSprite(def, themeId, variant);
+}
+
 // --- sidebar thumbnails (data URLs, cached) ---
 
 const thumbnailCache = new Map<string, string>();
-/** 2× the 46 CSS px the card shows, so thumbnails stay crisp on retina. */
-const THUMB_H = 92;
+/** 2× the 60 CSS px the card shows, so thumbnails stay crisp on retina. */
+const THUMB_H = 120;
 
 export function getThumbnailURL(def: ModuleDef, themeId: string): string {
   const key = spriteKey(def, themeId);

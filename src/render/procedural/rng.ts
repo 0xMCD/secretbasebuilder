@@ -16,6 +16,8 @@ export interface Rng {
   int(min: number, max: number): number;
   /** True with probability p. */
   chance(p: number): boolean;
+  /** Float in [min, max). */
+  range(min: number, max: number): number;
 }
 
 export function createRng(seed: string): Rng {
@@ -31,5 +33,6 @@ export function createRng(seed: string): Rng {
     next,
     int: (min, max) => min + Math.floor(next() * (max - min + 1)),
     chance: (p) => next() < p,
+    range: (min, max) => min + next() * (max - min),
   };
 }

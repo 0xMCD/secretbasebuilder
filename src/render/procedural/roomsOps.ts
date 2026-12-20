@@ -4,7 +4,7 @@
  */
 import { fx } from '../fx';
 import {
-  disc, halo, hl, r, ring, sh, shadow, shelf, wallScreen, type Painter,
+  barrel, disc, figure, halo, hl, pixelText, r, ring, sh, shadow, wallScreen, type Ctx, type Painter,
 } from './kit';
 
 export const labP: Painter = (ctx, room, pal, rng) => {
@@ -82,48 +82,127 @@ export const labP: Painter = (ctx, room, pal, rng) => {
 };
 
 export const commandP: Painter = (ctx, room, pal, rng) => {
-  // big world-map screen
+  // big world-map screen: grid, blobby continents, flight paths, blips
   const mw = room.w * 0.4;
-  r(ctx, pal.furnitureDark, room.x + 20, room.y + 24, mw + 16, room.h * 0.45 + 16);
-  r(ctx, '#0d1826', room.x + 28, room.y + 32, mw, room.h * 0.45);
-  for (let i = 0; i < 8; i++) {
-    r(ctx, pal.accent, room.x + 36 + rng.int(0, mw - 40), room.y + 40 + rng.int(0, room.h * 0.45 - 24), rng.int(12, 32), rng.int(8, 16));
+  const mh = room.h * 0.42;
+  const mx = room.x + 28;
+  const my = room.y + 32;
+  r(ctx, pal.furnitureDark, mx - 8, my - 8, mw + 16, mh + 16);
+  r(ctx, '#0d1826', mx, my, mw, mh);
+  ctx.globalAlpha = 0.18;
+  for (let gx = mx + 20; gx < mx + mw; gx += 24) r(ctx, pal.glow, gx, my, 1, mh);
+  for (let gy = my + 16; gy < my + mh; gy += 24) r(ctx, pal.glow, mx, gy, mw, 1);
+  ctx.globalAlpha = 1;
+  for (const [cx, cy, s] of [[0.2, 0.35, 1], [0.28, 0.7, 0.7], [0.52, 0.3, 0.8], [0.56, 0.62, 0.9], [0.8, 0.4, 1.1], [0.86, 0.78, 0.5]]) {
+    const bx = mx + mw * cx;
+    const by = my + mh * cy;
+    const rad = Math.min(mw, mh) * 0.11 * s;
+    ctx.globalAlpha = 0.75;
+    disc(ctx, pal.accent, bx, by, rad);
+    disc(ctx, pal.accent, bx + rad * 0.8, by + rad * 0.3, rad * 0.7);
+    disc(ctx, pal.accent, bx - rad * 0.6, by + rad * 0.5, rad * 0.6);
+    ctx.globalAlpha = 1;
   }
-  disc(ctx, pal.glow, room.x + 28 + rng.int(12, mw - 20), room.y + 40 + rng.int(4, room.h * 0.4), 4); // blip
-  ring(ctx, pal.glow, room.x + 28 + mw * 0.6, room.y + 32 + room.h * 0.2, 12, 2); // ping ring
+  ctx.globalAlpha = 0.8;
+  for (let k = 0; k < 10; k++) r(ctx, '#ffd166', mx + mw * (0.2 + k * 0.06), my + mh * (0.35 - Math.sin(k / 3) * 0.12), 4, 2); // flight path
+  ctx.globalAlpha = 1;
+  disc(ctx, '#ff5555', mx + mw * 0.8, my + mh * 0.4, 4); // target
+  ring(ctx, '#ff5555', mx + mw * 0.8, my + mh * 0.4, 12, 2);
+  fx(ctx, { kind: 'blink', x: mx + mw * 0.8 - 4, y: my + mh * 0.4 - 4, w: 8, h: 8, color: '#ff5555', speed: 1.2 });
+  fx(ctx, { kind: 'flicker', x: mx, y: my, w: mw, h: mh, color: pal.glow });
+  halo(ctx, pal.accent, mx, my, mw, mh, 0.08);
+  // COMMAND header over the map
+  const hw = pixelText(ctx, pal.glow, 'COMMAND', 0, -999, 3);
+  pixelText(ctx, pal.glow, 'COMMAND', mx + mw / 2 - hw / 2, my - 4 - 15 - 4, 3);
   // radar
   const rx = room.x + room.w * 0.56;
-  const rs = Math.min(88, room.h * 0.36);
+  const rs = Math.min(110, room.h * 0.3);
   r(ctx, pal.furnitureDark, rx - 6, room.y + 24, rs + 12, rs + 12);
   r(ctx, '#0d1a12', rx, room.y + 30, rs, rs);
   ctx.globalAlpha = 0.5;
-  ring(ctx, pal.glow, rx + rs / 2, room.y + 30 + rs / 2, rs * 0.38, 2);
-  ring(ctx, pal.glow, rx + rs / 2, room.y + 30 + rs / 2, rs * 0.2, 2);
+  ring(ctx, '#5dff9a', rx + rs / 2, room.y + 30 + rs / 2, rs * 0.42, 2);
+  ring(ctx, '#5dff9a', rx + rs / 2, room.y + 30 + rs / 2, rs * 0.26, 2);
+  ring(ctx, '#5dff9a', rx + rs / 2, room.y + 30 + rs / 2, rs * 0.1, 2);
   ctx.globalAlpha = 1;
-  r(ctx, pal.glow, rx + rs / 2, room.y + 34, 3, rs / 2 - 4); // sweep
-  disc(ctx, pal.accent, rx + rs * 0.7, room.y + 30 + rs * 0.3, 4); // bogey
+  r(ctx, '#5dff9a', rx + rs / 2, room.y + 34, 3, rs / 2 - 4); // sweep
+  disc(ctx, '#ffd166', rx + rs * 0.7, room.y + 30 + rs * 0.3, 4); // bogey
+  halo(ctx, '#5dff9a', rx, room.y + 30, rs, rs, 0.08);
   // status screens
   for (let sx = rx + rs + 28; sx < room.x + room.w - 80; sx += 92) {
     wallScreen(ctx, pal, sx, room.y + 28, 72, 48, rng);
   }
-  // red phone (direct line to HQ)
-  const phx = room.x + room.w - 60;
-  r(ctx, '#8e2f3c', phx, room.y + 40, 30, 12);
-  disc(ctx, '#8e2f3c', phx + 4, room.y + 40, 5);
-  disc(ctx, '#8e2f3c', phx + 26, room.y + 40, 5);
-  halo(ctx, '#ff5555', phx - 6, room.y + 34, 42, 24, 0.15);
-  // console desks with chairs + glowing keyboards
+  // world clocks row
+  const clkY = my + mh + 40;
+  if (clkY < room.floor - 140) {
+    const nClk = Math.max(3, Math.min(6, Math.floor(room.w / 140)));
+    for (let i = 0; i < nClk; i++) {
+      const cx = room.x + 60 + ((room.w - 120) * (i + 0.5)) / nClk;
+      disc(ctx, pal.trim, cx, clkY, 18);
+      disc(ctx, '#eef2f5', cx, clkY, 14);
+      const ang = (i * 1.7) % (Math.PI * 2);
+      r(ctx, '#14181d', cx - 1, clkY - 10, 2, 10);
+      r(ctx, '#14181d', cx + Math.cos(ang) * 6 - 1, clkY + Math.sin(ang) * 6 - 1, 3, 3);
+      r(ctx, pal.furnitureDark, cx - 18, clkY + 22, 36, 8);
+      r(ctx, pal.glow, cx - 12, clkY + 24, 24, 4);
+    }
+  }
+  // red alert beacon
+  const bcx = room.x + room.w - 46;
+  r(ctx, pal.furnitureDark, bcx - 10, room.y + 8, 20, 6);
+  r(ctx, '#ff3b3b', bcx - 7, room.y + 14, 14, 12);
+  fx(ctx, { kind: 'blink', x: bcx - 7, y: room.y + 14, w: 14, h: 12, color: '#ff3b3b', speed: 0.9 });
+  halo(ctx, '#ff5555', bcx - 20, room.y + 8, 40, 30, 0.12);
+  // holo-globe over the centre station
+  const gx = room.x + room.w * 0.5;
+  const gy = room.floor - 150;
+  if (gy > clkY + 40 || clkY >= room.floor - 140) {
+    ctx.globalAlpha = 0.55;
+    ring(ctx, pal.glow, gx, gy, 34, 3);
+    ctx.globalAlpha = 0.3;
+    disc(ctx, pal.accent, gx, gy, 32);
+    ctx.globalAlpha = 0.6;
+    r(ctx, pal.glow, gx - 34, gy - 1, 68, 2); // equator
+    r(ctx, pal.glow, gx - 1, gy - 34, 2, 68); // meridian
+    r(ctx, pal.glow, gx - 18, gy - 30, 2, 60);
+    r(ctx, pal.glow, gx + 16, gy - 30, 2, 60);
+    ctx.globalAlpha = 0.25;
+    r(ctx, pal.glow, gx - 24, gy + 36, 48, room.floor - 56 - gy - 36); // projector beam
+    ctx.globalAlpha = 1;
+    halo(ctx, pal.glow, gx - 44, gy - 44, 88, 88, 0.12);
+    fx(ctx, { kind: 'sparkle', x: gx - 30, y: gy - 30, w: 60, h: 60, color: pal.glow, n: 3, speed: 1 });
+  }
+  // console desks with operators + glowing keyboards
   r(ctx, pal.furniture, room.x + 24, room.floor - 56, room.w - 48, 10);
   hl(ctx, room.x + 24, room.floor - 56, room.w - 48, 4);
-  for (let cx = room.x + 40; cx < room.x + room.w - 68; cx += 80) {
-    r(ctx, pal.furnitureDark, cx, room.floor - 46, 8, 46);
+  r(ctx, pal.furnitureDark, room.x + 24, room.floor - 46, room.w - 48, 8);
+  const shirts = [pal.accent, '#e86a5a', '#7fc95c', '#ffd166'];
+  let k = 0;
+  for (let cx = room.x + 40; cx < room.x + room.w - 68; cx += 80, k++) {
+    r(ctx, pal.furnitureDark, cx, room.floor - 38, 8, 38);
+    r(ctx, '#0d1117', cx + 14, room.floor - 84, 36, 26); // desk monitor
+    r(ctx, pal.glow, cx + 18, room.floor - 80, 14 + (k % 3) * 4, 4);
+    r(ctx, pal.accent, cx + 18, room.floor - 72, 20, 3);
+    r(ctx, pal.furnitureDark, cx + 30, room.floor - 58, 4, 4);
     r(ctx, pal.accent, cx + 16, room.floor - 52, 32, 5);
-    halo(ctx, pal.accent, cx + 12, room.floor - 60, 40, 12, 0.12);
-    r(ctx, pal.furnitureDark, cx + 20, room.floor - 30, 24, 26); // chair back
+    halo(ctx, pal.accent, cx + 12, room.floor - 62, 40, 12, 0.1);
+    if (k % 2 === 0) {
+      // operator seen from behind: head + headset over the chair
+      const ox = cx + 32;
+      r(ctx, shirts[(k / 2) % shirts.length], ox - 12, room.floor - 46, 24, 18);
+      r(ctx, ['#3a2a1c', '#14181d', '#a0522d'][k % 3], ox - 8, room.floor - 62, 16, 16);
+      r(ctx, '#2c3138', ox - 10, room.floor - 66, 20, 3); // headset band
+      r(ctx, '#2c3138', ox + 8, room.floor - 58, 4, 6);
+    }
+    r(ctx, pal.furnitureDark, cx + 20, room.floor - 30, 24, 22); // chair back
     r(ctx, pal.furniture, cx + 16, room.floor - 10, 32, 5);
-    disc(ctx, pal.furnitureDark, cx + 24, room.floor - 4, 4); // casters
+    disc(ctx, pal.furnitureDark, cx + 24, room.floor - 4, 4);
     disc(ctx, pal.furnitureDark, cx + 40, room.floor - 4, 4);
   }
+  // red phone (direct line to HQ) on the end of the desk
+  const phx = room.x + room.w - 64;
+  r(ctx, '#8e2f3c', phx, room.floor - 66, 30, 10);
+  disc(ctx, '#8e2f3c', phx + 4, room.floor - 68, 5);
+  disc(ctx, '#8e2f3c', phx + 26, room.floor - 68, 5);
   sh(ctx, room.x + 20, room.floor - 4, room.w - 40, 4, 0.3); // cable cover
 };
 
@@ -198,91 +277,164 @@ export const vaultP: Painter = (ctx, room, pal, rng) => {
   for (let i = 0; i < 4; i++) disc(ctx, '#f5c542', chx + 10 + rng.int(0, 44), room.floor - 50 + rng.int(0, 6), 4); // coins
 };
 
+/** Off-road utility truck facing left: tall cabin, roof rack, spare wheel,
+ * bull bar, chunky treaded tyres. `w` sets the scale. */
+function truck(ctx: Ctx, pal: { accent: string; furniture: string; furnitureDark: string; trim: string; glow: string }, x: number, floor: number, w: number) {
+  const k = w / 400;
+  const tyre = 38 * k;
+  const bodyY = floor - tyre * 2 - 4 * k;
+  shadow(ctx, x - 10, floor, w + 20);
+  sh(ctx, x, floor - 8, w, 8, 0.3);
+  // lower body + fenders
+  r(ctx, pal.furniture, x + 10 * k, bodyY, w - 20 * k, 70 * k);
+  r(ctx, pal.furnitureDark, x + 10 * k, bodyY + 52 * k, w - 20 * k, 18 * k); // rocker
+  hl(ctx, x + 10 * k, bodyY, w - 20 * k, 6 * k, 0.25);
+  // cabin
+  const cabX = x + 70 * k;
+  const cabW = 190 * k;
+  const cabY = bodyY - 70 * k;
+  r(ctx, pal.furniture, cabX, cabY, cabW, 72 * k);
+  hl(ctx, cabX, cabY, cabW, 5 * k, 0.25);
+  r(ctx, '#bfe3f0', cabX - 26 * k, cabY + 10 * k, 34 * k, 56 * k); // sloped windshield
+  r(ctx, pal.furniture, cabX - 34 * k, cabY + 50 * k, 40 * k, 22 * k);
+  r(ctx, '#9fcadc', cabX + 12 * k, cabY + 10 * k, 78 * k, 44 * k); // side windows
+  r(ctx, '#9fcadc', cabX + 100 * k, cabY + 10 * k, 78 * k, 44 * k);
+  hl(ctx, cabX + 16 * k, cabY + 12 * k, 12 * k, 38 * k, 0.45);
+  hl(ctx, cabX + 104 * k, cabY + 12 * k, 12 * k, 38 * k, 0.45);
+  r(ctx, pal.furnitureDark, cabX + 92 * k, cabY + 6 * k, 6 * k, 120 * k); // door seam
+  r(ctx, pal.trim, cabX + 72 * k, bodyY + 10 * k, 14 * k, 5 * k); // handles
+  r(ctx, pal.trim, cabX + 160 * k, bodyY + 10 * k, 14 * k, 5 * k);
+  r(ctx, pal.accent, x + 10 * k, bodyY + 26 * k, w - 20 * k, 8 * k); // racing stripe
+  // roof rack with gear
+  r(ctx, '#2c3138', cabX - 4 * k, cabY - 10 * k, cabW + 8 * k, 6 * k);
+  for (let i = 0; i < 4; i++) r(ctx, '#2c3138', cabX + i * 60 * k, cabY - 10 * k, 5 * k, 10 * k);
+  r(ctx, '#5a3a22', cabX + 10 * k, cabY - 30 * k, 54 * k, 20 * k); // crate
+  hl(ctx, cabX + 10 * k, cabY - 30 * k, 54 * k, 4 * k, 0.2);
+  r(ctx, '#e8c46f', cabX + 74 * k, cabY - 22 * k, 110 * k, 12 * k); // surfboard
+  r(ctx, '#e63946', cabX + 74 * k, cabY - 18 * k, 110 * k, 3 * k);
+  // bull bar + headlight
+  r(ctx, '#2c3138', x - 4 * k, bodyY + 6 * k, 12 * k, 54 * k);
+  r(ctx, '#2c3138', x - 4 * k, bodyY + 18 * k, 26 * k, 6 * k);
+  r(ctx, '#fff3c2', x + 12 * k, bodyY + 6 * k, 16 * k, 14 * k);
+  halo(ctx, '#fff3c2', x - 30 * k, bodyY - 4 * k, 40 * k, 34 * k, 0.16);
+  r(ctx, '#e63946', x + w - 16 * k, bodyY + 6 * k, 8 * k, 16 * k); // tail light
+  // spare wheel on the back
+  disc(ctx, '#14181d', x + w + 6 * k, bodyY + 26 * k, 26 * k);
+  disc(ctx, pal.trim, x + w + 6 * k, bodyY + 26 * k, 10 * k);
+  // wheel arches + treaded tyres
+  for (const wx of [x + 80 * k, x + w - 80 * k]) {
+    disc(ctx, '#14181d', wx, floor - tyre, tyre + 7 * k); // arch shadow
+    disc(ctx, '#1d2126', wx, floor - tyre, tyre);
+    for (let t = 0; t < 16; t++) {
+      const a = (t / 16) * Math.PI * 2;
+      r(ctx, '#2f353c', wx + Math.cos(a) * (tyre - 5 * k) - 3 * k, floor - tyre + Math.sin(a) * (tyre - 5 * k) - 3 * k, 6 * k, 6 * k);
+    }
+    disc(ctx, pal.trim, wx, floor - tyre, tyre * 0.45);
+    disc(ctx, pal.furnitureDark, wx, floor - tyre, tyre * 0.18);
+    hl(ctx, wx - tyre * 0.4, floor - tyre - tyre * 0.4, tyre * 0.3, 4 * k, 0.4);
+  }
+}
+
 export const garageP: Painter = (ctx, room, pal, rng) => {
-  // segmented bay door with window slits
-  r(ctx, pal.trim, room.x, room.y + 12, 32, room.h - 16);
-  for (let y = room.y + 28; y < room.floor; y += 32) {
-    sh(ctx, room.x + 4, y, 24, 4, 0.4);
-    if (y < room.y + 80) r(ctx, pal.glow, room.x + 10, y + 10, 12, 8);
+  // segmented roll-up bay door with window slits
+  const dw = 44;
+  r(ctx, pal.trim, room.x, room.y + 12, dw, room.h - 16);
+  for (let y = room.y + 28; y < room.floor; y += 30) {
+    sh(ctx, room.x + 4, y, dw - 8, 4, 0.4);
+    hl(ctx, room.x + 4, y + 4, dw - 8, 2, 0.2);
+    if (y < room.y + 80) r(ctx, '#bfe3f0', room.x + 10, y + 10, dw - 20, 10);
   }
-  // the utility vehicle
-  const vw = Math.min(340, room.w * 0.52);
-  const vx = room.x + room.w * 0.2;
-  shadow(ctx, vx, room.floor, vw);
-  r(ctx, pal.accent, vx + vw * 0.22, room.floor - 92, vw * 0.5, 36); // cabin
-  r(ctx, '#bfe3f0', vx + vw * 0.28, room.floor - 84, vw * 0.16, 20); // windshield
-  hl(ctx, vx + vw * 0.29, room.floor - 82, 8, 16, 0.5);
-  r(ctx, pal.furniture, vx, room.floor - 60, vw, 36); // body
-  hl(ctx, vx, room.floor - 60, vw, 6);
-  r(ctx, pal.glow, vx + 4, room.floor - 52, 12, 10); // headlight
-  halo(ctx, pal.glow, vx - 16, room.floor - 56, 20, 18);
-  r(ctx, pal.accent, vx + vw - 12, room.floor - 52, 8, 10); // tail light
-  for (const wx of [vx + 32, vx + vw - 68]) {
-    disc(ctx, '#14181d', wx + 18, room.floor - 14, 18); // tire
-    disc(ctx, pal.trim, wx + 18, room.floor - 14, 8); // hub
+  // hazard stripes on the floor at the door
+  for (let i = 0; i < 6; i++) r(ctx, i % 2 ? '#14181d' : '#ffd166', room.x + dw + i * 12, room.floor - 6, 12, 6);
+  // the utility truck
+  const vw = Math.min(480, room.w * 0.46);
+  const vx = room.x + dw + 70;
+  truck(ctx, pal, vx, room.floor, vw);
+  sh(ctx, vx + vw * 0.4, room.floor - 6, 60, 6, 0.25); // oil stain
+  // floor jack + mechanic
+  const mx = vx + vw + 70;
+  r(ctx, '#e63946', mx + 20, room.floor - 14, 50, 10);
+  r(ctx, '#e63946', mx + 60, room.floor - 30, 6, 18);
+  disc(ctx, '#14181d', mx + 26, room.floor - 4, 4);
+  disc(ctx, '#14181d', mx + 64, room.floor - 4, 4);
+  figure(ctx, mx, room.floor, '#3a5f8a', 'stand', '#c68642', '#14181d');
+  r(ctx, '#9aa5b1', mx + 10, room.floor - 34, 12, 4); // wrench in hand
+  // rolling tool chest
+  const tcx = room.x + room.w - 150;
+  shadow(ctx, tcx, room.floor, 90);
+  r(ctx, '#c0392b', tcx, room.floor - 120, 90, 112);
+  hl(ctx, tcx, room.floor - 120, 90, 5, 0.25);
+  for (let d = 0; d < 6; d++) {
+    r(ctx, '#a02d22', tcx + 6, room.floor - 112 + d * 17, 78, 13);
+    r(ctx, '#d8dde2', tcx + 30, room.floor - 108 + d * 17, 30, 3);
   }
-  sh(ctx, vx + 16, room.floor - 40, vw - 32, 8, 0.12);
-  // workbench + pegboard + toolbox + tire stack
-  const wbx = room.x + room.w - 140;
-  r(ctx, pal.trim, wbx, room.floor - 60, 96, 8);
-  r(ctx, pal.furnitureDark, wbx + 6, room.floor - 52, 8, 52);
-  r(ctx, pal.furnitureDark, wbx + 82, room.floor - 52, 8, 52);
-  r(ctx, '#e86a5a', wbx + 20, room.floor - 76, 16, 16); // toolbox
-  shelf(ctx, pal, wbx - 8, room.y + 24, 104, 1, rng);
-  const tsx = room.x + room.w - 184;
-  for (let t = 0; t < 3; t++) {
-    r(ctx, '#14181d', tsx, room.floor - 16 - t * 16, 36, 16);
-    disc(ctx, pal.trim, tsx + 18, room.floor - 8 - t * 16, 6);
+  disc(ctx, '#14181d', tcx + 12, room.floor - 4, 5);
+  disc(ctx, '#14181d', tcx + 78, room.floor - 4, 5);
+  r(ctx, '#9aa5b1', tcx + 14, room.floor - 128, 26, 8); // tools on top
+  r(ctx, '#ffd166', tcx + 52, room.floor - 132, 16, 12); // drill
+  // tyre stack + oil drums
+  const tsx = tcx - 70;
+  for (let t = 0; t < 4; t++) {
+    r(ctx, '#1d2126', tsx, room.floor - 18 - t * 18, 50, 18);
+    sh(ctx, tsx, room.floor - 4 - t * 18, 50, 4, 0.3);
+    r(ctx, '#2f353c', tsx + 4, room.floor - 14 - t * 18, 42, 3);
   }
-  sh(ctx, vx + vw * 0.4, room.floor - 6, 52, 6, 0.25); // oil stain
-  // hydraulic lift with a second car up on the platform (6-wide bays only —
-  // in the 4-wide it would stand in front of the parked vehicle)
   if (room.w > 1100) {
-    const lx = room.x + room.w * 0.46;
-    const lw = Math.min(240, room.w * 0.22);
-    const ly = room.y + room.h * 0.42;
-    r(ctx, pal.trim, lx, ly, 10, room.floor - ly); // posts
-    r(ctx, pal.trim, lx + lw - 10, ly, 10, room.floor - ly);
-    r(ctx, '#e8c46f', lx - 6, ly - 8, lw + 12, 10); // platform
+    barrel(ctx, pal, tsx - 60, room.floor);
+    barrel(ctx, pal, tsx - 100, room.floor);
+  }
+  // hydraulic lift with a second car up on the platform (6-wide bays only)
+  if (room.w > 1100) {
+    const lx = room.x + room.w * 0.52;
+    const lw = Math.min(260, room.w * 0.22);
+    const ly = room.y + room.h * 0.4;
+    r(ctx, pal.trim, lx, ly, 12, room.floor - ly);
+    r(ctx, pal.trim, lx + lw - 12, ly, 12, room.floor - ly);
+    r(ctx, '#e8c46f', lx - 6, ly - 8, lw + 12, 10);
     sh(ctx, lx - 6, ly + 2, lw + 12, 4, 0.3);
-    const c2w = lw * 0.82; // the car up top
-    const c2x = lx + (lw - c2w) / 2;
-    r(ctx, pal.accent, c2x + c2w * 0.22, ly - 42, c2w * 0.5, 16);
-    r(ctx, '#bfe3f0', c2x + c2w * 0.28, ly - 38, c2w * 0.14, 10);
-    r(ctx, pal.furniture, c2x, ly - 26, c2w, 18);
-    hl(ctx, c2x, ly - 26, c2w, 4);
-    disc(ctx, '#14181d', c2x + 22, ly - 8, 10);
-    disc(ctx, '#14181d', c2x + c2w - 22, ly - 8, 10);
+    truck(ctx, { ...pal, furniture: '#5a8fb0', accent: '#ffd166' }, lx + lw * 0.08, ly - 8, lw * 0.78);
   }
   // pegboard tool wall filling the upper-right
-  const pgx = room.x + room.w * 0.72;
-  const pgw = Math.min(200, room.w * 0.2);
-  r(ctx, pal.furniture, pgx, room.y + 28, pgw, 110);
-  hl(ctx, pgx, room.y + 28, pgw, 4);
-  ctx.globalAlpha = 0.25;
-  for (let hy = room.y + 40; hy < room.y + 130; hy += 14)
-    for (let hx = pgx + 10; hx < pgx + pgw - 8; hx += 16) r(ctx, pal.furnitureDark, hx, hy, 3, 3);
+  const pgw = Math.min(220, room.w * 0.2);
+  const pgx = room.x + room.w - pgw - 40;
+  const pgy = room.y + 30;
+  r(ctx, '#c9a26b', pgx, pgy, pgw, 120);
+  hl(ctx, pgx, pgy, pgw, 4);
+  ctx.globalAlpha = 0.3;
+  for (let hy = pgy + 10; hy < pgy + 114; hy += 12)
+    for (let hx = pgx + 8; hx < pgx + pgw - 6; hx += 12) r(ctx, '#3a2a1c', hx, hy, 3, 3);
   ctx.globalAlpha = 1;
-  r(ctx, pal.trim, pgx + 12, room.y + 44, 8, 34); // wrench
-  r(ctx, pal.trim, pgx + 8, room.y + 40, 16, 8);
-  r(ctx, '#e86a5a', pgx + pgw * 0.35, room.y + 42, 20, 8); // hammer head
-  r(ctx, pal.furnitureDark, pgx + pgw * 0.35 + 7, room.y + 50, 6, 28);
-  disc(ctx, pal.trim, pgx + pgw * 0.68, room.y + 56, 12); // hose coil
-  disc(ctx, pal.furniture, pgx + pgw * 0.68, room.y + 56, 6);
-  r(ctx, '#e8c46f', pgx + 12, room.y + 96, pgw - 28, 10); // spirit level
-  r(ctx, pal.glow, pgx + pgw / 2 - 5, room.y + 98, 10, 6);
-  // chain hoist dangling an engine block over the bay
-  const chx = room.x + room.w * 0.16;
-  r(ctx, pal.furnitureDark, chx, room.y + 14, 4, room.h * 0.22);
-  for (let cy = room.y + 16; cy < room.y + room.h * 0.22; cy += 8) r(ctx, pal.trim, chx - 1, cy, 6, 3);
-  r(ctx, '#5a6470', chx - 18, room.y + room.h * 0.22 + 14, 40, 30); // engine
-  r(ctx, '#5a6470', chx - 8, room.y + room.h * 0.22 + 6, 20, 10);
-  hl(ctx, chx - 18, room.y + room.h * 0.22 + 14, 40, 5, 0.2);
-  // painted parking bay lines
+  // wrenches in size order
+  for (let i = 0; i < 5; i++) {
+    r(ctx, '#9aa5b1', pgx + 12 + i * 12, pgy + 14, 5, 26 + i * 6);
+    r(ctx, '#9aa5b1', pgx + 10 + i * 12, pgy + 10, 9, 6);
+  }
+  r(ctx, '#e63946', pgx + pgw * 0.48, pgy + 14, 24, 9); // hammer
+  r(ctx, '#5a3a22', pgx + pgw * 0.48 + 9, pgy + 23, 6, 34);
+  disc(ctx, '#ffd166', pgx + pgw * 0.78, pgy + 34, 16); // hose coil
+  disc(ctx, '#c9a26b', pgx + pgw * 0.78, pgy + 34, 8);
+  r(ctx, '#2a9d4f', pgx + 14, pgy + 82, 34, 26); // saw
+  r(ctx, '#d8dde2', pgx + 48, pgy + 88, 50, 14);
+  r(ctx, '#e8c46f', pgx + pgw * 0.55, pgy + 96, pgw * 0.38, 10); // spirit level
+  r(ctx, '#7fc95c', pgx + pgw * 0.55 + pgw * 0.17, pgy + 98, 8, 6);
+  // chain hoist dangling an engine block
+  const chx = vx + vw * 0.6;
+  const chB = room.y + Math.min(room.h * 0.26, room.floor - room.y - vw * 0.5 - 70);
+  r(ctx, '#2c3138', chx - 30, room.y + 8, 60, 8); // trolley
+  for (let cy = room.y + 16; cy < chB; cy += 8) r(ctx, pal.trim, chx - 2, cy, 5, 5);
+  r(ctx, '#ffd166', chx - 6, chB, 12, 8); // hook block
+  r(ctx, '#5a6470', chx - 26, chB + 14, 52, 34); // engine
+  r(ctx, '#5a6470', chx - 14, chB + 6, 28, 10);
+  for (let f = 0; f < 4; f++) r(ctx, '#46505b', chx - 22 + f * 12, chB + 18, 6, 24); // fins
+  hl(ctx, chx - 26, chB + 14, 52, 5, 0.2);
+  // GARAGE sign over the bay door
+  pixelText(ctx, '#ffd166', 'GARAGE', room.x + dw + 20, room.y + 24, 4);
+  // parking bay lines
   ctx.globalAlpha = 0.5;
-  r(ctx, '#e8c46f', vx - 20, room.floor - 4, 8, 4);
-  r(ctx, '#e8c46f', vx + vw + 12, room.floor - 4, 8, 4);
+  r(ctx, '#e8c46f', vx - 30, room.floor - 4, 10, 4);
+  r(ctx, '#e8c46f', vx + vw + 36, room.floor - 4, 10, 4);
   ctx.globalAlpha = 1;
+  void rng;
 };
 
 export const racegarageP: Painter = (ctx, room, pal) => {

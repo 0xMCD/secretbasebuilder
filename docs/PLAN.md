@@ -252,6 +252,23 @@ saves, challenges) stays untouched.
   replacing the dropdown, persisted recently-used row. Verified in
   Chromium at 1280×800 and iPhone 13 (touch tap-tap, drag, invalid tap,
   Esc, double-tap, fit, menu, chips).
+- [x] **V5 Room fidelity pass** — every room re-rendered through a layered
+  sprite pipeline: theme-built wall/floor shells (`shells.ts`: tech panels +
+  light channel, fantasy stone blocks + timber, realistic board-formed
+  concrete + I-beam, glam tufted diamonds + marble, cozy wainscot + planks);
+  props painted on their own layer, then auto-bevelled + outlined
+  (`finish.ts`), cast onto the wall with a soft shadow and mirrored in glossy
+  floors (glam/tech); halos go to a separate glow layer and register as real
+  lights (smooth vignette + radial/pool lighting). Theme wall dressing fills
+  empty wall space (`dressing.ts`, no repeats). Rewrites of the weakest
+  rooms: lava, VR, arcade, gaming den, greenhouse, chill, bathroom,
+  classroom, dining, nerf, trampoline, pet store, game room (foosball at
+  2-wide), command, garage (off-road truck); field sports get GO TEAM!
+  murals + players. New kit helpers `pixelText` (3×5 sign font) and
+  `figure` (kid NPCs). Perf: sprite generation ~10× costlier, so new
+  sprites are built under a 12 ms/frame budget (stand-in shell until
+  ready) and catalog thumbs load lazily; zoomed-out sprites draw smoothed
+  (`?nosmooth` to compare). Steady-state draw ~2.5 ms/frame.
 
 ## Phase P4 — Play value (toys, prompts, audiences — NO economy/resources)
 

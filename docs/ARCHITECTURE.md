@@ -85,6 +85,20 @@ Sprite key = `` `${kindId}_${w}x${h}_${themeId}` ``. Resolution order:
 pipeline stays supported for one-off hero assets: drop PNGs in
 `public/art/modules/`, run `npm run scan:art`, reload.
 
+**Room sprite composition (`procedural/moduleSprite.ts`):**
+1. `drawShell` (`shells.ts`) — theme-built walls/ceiling/floor, + room shading.
+2. Props layer (transparent): `themeFlavor` → kind painter → `dressWalls`
+   (`dressing.ts`). While painting, `halo()` draws into a separate glow layer
+   and registers a `Light` (`kit.ts` `beginLights`/`endLights`).
+3. `finishProps` (`finish.ts`) bevels + outlines every opaque prop shape,
+   `castWallShadow` drops a soft shadow, `floorReflection` mirrors props in
+   glossy floors; props composite onto the shell.
+4. `applyLighting` — vignette + 'screen' radial lights and floor pools; then
+   the glow layer is screened on top. Decor sprites get `finishProps` only.
+Painters only draw flat shapes — depth/outline/light come from this pass.
+Generation is costly (~10ms/sprite), so the renderer builds uncached sprites
+under a per-frame budget (`getSpriteBudgeted`, stand-in shell until ready).
+
 **Ambient animation (`render/fx.ts`):** painters emit `FxHint`s while they
 paint (a `halo()` is also a breathing glow, a `wallScreen()` also flickers;
 water/lava/fish/sparkle hints are hand-placed). Hints are cached with the

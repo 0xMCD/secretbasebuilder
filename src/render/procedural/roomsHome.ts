@@ -4,7 +4,7 @@
  * buffet · library · greenhouse
  */
 import {
-  barrel, bed, ceilingLamp, couch, crate, disc, halo, hl, plant, poster, r,
+  barrel, bed, ceilingLamp, couch, crate, disc, figure, halo, hl, plant, poster, r,
   ring, rug, sconce, sh, shadow, shelf, table, type Painter,
 } from './kit';
 
@@ -116,11 +116,28 @@ export const hallwayP: Painter = (ctx, room, pal, rng, _def, theme) => {
 };
 
 export const bathroomP: Painter = (ctx, room, pal, rng) => {
-  // tiled wainscot
-  ctx.globalAlpha = 0.18;
-  for (let tx = room.x; tx < room.x + room.w; tx += 24) r(ctx, pal.trim, tx, room.floor - 80, 2, 80);
-  for (let ty = room.floor - 80; ty < room.floor; ty += 20) r(ctx, pal.trim, room.x, ty, room.w, 2);
+  // glossy white wall tiles to shoulder height, with grout + a trim row
+  const tileTop = room.floor - 96;
+  ctx.globalAlpha = 0.55;
+  r(ctx, '#e8eef2', room.x, tileTop, room.w, room.floor - tileTop);
   ctx.globalAlpha = 1;
+  for (let ty = tileTop; ty < room.floor; ty += 20) {
+    sh(ctx, room.x, ty, room.w, 2, 0.18);
+    for (let tx = room.x + ((ty - tileTop) % 40 === 0 ? 0 : 12); tx < room.x + room.w; tx += 24) {
+      sh(ctx, tx, ty, 2, 20, 0.14);
+      hl(ctx, tx + 3, ty + 3, 6, 2, 0.35); // glaze glint
+    }
+  }
+  r(ctx, pal.accent, room.x, tileTop - 6, room.w, 6); // accent trim row
+  // shelf of toiletries above the toilet
+  r(ctx, pal.trim, room.x + 12, room.y + 70, 56, 5);
+  r(ctx, '#7fc9e8', room.x + 16, room.y + 54, 9, 16);
+  r(ctx, '#ff8fdc', room.x + 28, room.y + 58, 8, 12);
+  r(ctx, '#eef2f5', room.x + 40, room.y + 50, 10, 20);
+  r(ctx, '#7fc95c', room.x + 54, room.y + 60, 8, 10);
+  // toilet roll holder
+  r(ctx, pal.trim, room.x + 62, room.floor - 70, 10, 3);
+  r(ctx, '#f4f4f4', room.x + 63, room.floor - 67, 9, 10);
   // toilet
   shadow(ctx, room.x + 16, room.floor, 44);
   r(ctx, '#eef2f5', room.x + 16, room.floor - 52, 12, 36);
@@ -237,11 +254,13 @@ export const diningP: Painter = (ctx, room, pal, rng, _def, theme) => {
   hl(ctx, tx, room.floor - 44, tw, 3);
   r(ctx, pal.furnitureDark, tx + 10, room.floor - 34, 8, 34);
   r(ctx, pal.furnitureDark, tx + tw - 18, room.floor - 34, 8, 34);
-  // chairs: backs visible behind the table
+  // chairs: tall spindle backs visible behind the table
   for (let cx = tx + 16; cx < tx + tw - 30; cx += 56) {
-    r(ctx, pal.furnitureDark, cx, room.floor - 72, 26, 28);
-    hl(ctx, cx, room.floor - 72, 26, 3);
-    r(ctx, pal.furnitureDark, cx + 2, room.floor - 44, 4, 44);
+    r(ctx, pal.furnitureDark, cx, room.floor - 90, 32, 8); // top rail
+    hl(ctx, cx, room.floor - 90, 32, 2, 0.2);
+    for (let k = 4; k < 30; k += 9) r(ctx, pal.furnitureDark, cx + k, room.floor - 82, 4, 38); // spindles
+    r(ctx, pal.furnitureDark, cx, room.floor - 90, 5, 90); // posts
+    r(ctx, pal.furnitureDark, cx + 27, room.floor - 90, 5, 90);
   }
   // place settings + centerpiece candles
   for (let px = tx + 22; px < tx + tw - 24; px += 56) {
@@ -249,6 +268,20 @@ export const diningP: Painter = (ctx, room, pal, rng, _def, theme) => {
     r(ctx, pal.trim, px + 22, room.floor - 50, 2, 8); // fork
   }
   const mid = tx + tw / 2;
+  // the feast: roast on a platter, a cake, a fruit bowl
+  disc(ctx, '#eef2f5', mid - 70, room.floor - 46, 16);
+  r(ctx, '#b5652e', mid - 82, room.floor - 60, 24, 14);
+  r(ctx, '#d98a4a', mid - 80, room.floor - 60, 18, 4);
+  r(ctx, '#eef2f5', mid - 62, room.floor - 58, 8, 4); // drumstick bone
+  if (tw > 300) {
+    r(ctx, '#f2ecd8', mid + 46, room.floor - 64, 30, 20); // cake
+    r(ctx, '#ff8fdc', mid + 46, room.floor - 64, 30, 6);
+    r(ctx, '#e8342a', mid + 58, room.floor - 70, 5, 6); // cherry
+    disc(ctx, pal.trim, mid + 104, room.floor - 48, 12); // fruit bowl
+    disc(ctx, '#e8342a', mid + 98, room.floor - 56, 5);
+    disc(ctx, '#ffd166', mid + 108, room.floor - 57, 5);
+    disc(ctx, '#7fc95c', mid + 103, room.floor - 62, 5);
+  }
   r(ctx, pal.trim, mid - 14, room.floor - 52, 28, 6); // candelabra base
   for (let i = 0; i < 3; i++) {
     r(ctx, pal.glow, mid - 10 + i * 9, room.floor - 62, 3, 10);
@@ -268,15 +301,56 @@ export const diningP: Painter = (ctx, room, pal, rng, _def, theme) => {
   if (rng.chance(0.6)) poster(ctx, pal, room.x + 24, room.y + 28, 36, 28);
 };
 
+/** A slouchy beanbag: wide base, tapering top, a dent where you sit. */
+function beanbag(ctx: Parameters<Painter>[0], color: string, x: number, floor: number, w: number) {
+  shadow(ctx, x - 4, floor, w + 8);
+  for (let k = 0; k < 44; k += 2) {
+    const t = k / 44;
+    const span = w * (0.55 + 0.45 * Math.sin(Math.min(1, (1 - t) * 1.5) * Math.PI * 0.5));
+    r(ctx, color, x + (w - span) / 2, floor - k - 2, span, 2);
+  }
+  sh(ctx, x + w * 0.3, floor - 30, w * 0.4, 8, 0.25); // the dent
+  hl(ctx, x + w * 0.2, floor - 40, w * 0.25, 4, 0.3);
+  sh(ctx, x, floor - 8, w, 6, 0.2);
+}
+
 export const chillP: Painter = (ctx, room, pal, rng) => {
   rug(ctx, pal, room.x + 16, room.floor, room.w - 32);
-  // bean bags
-  for (let i = 0; i < (room.w > 400 ? 3 : 2); i++) {
-    const bx = room.x + 24 + i * (room.w * 0.3);
-    shadow(ctx, bx, room.floor, 60);
-    disc(ctx, i % 2 ? pal.accent : pal.glow, bx + 30, room.floor - 22, 30);
-    r(ctx, i % 2 ? pal.accent : pal.glow, bx + 4, room.floor - 22, 52, 22);
-    hl(ctx, bx + 12, room.floor - 38, 20, 6, 0.25);
+  // fairy-light canopy draped from the ceiling
+  for (let x = room.x + 30; x < room.x + room.w - 30; x += 18) {
+    const t = (x - room.x) / room.w;
+    const y = room.y + 18 + Math.sin(t * Math.PI * 3) * 8 + 8;
+    r(ctx, '#ffe7a8', x, y, 4, 4);
+    halo(ctx, '#ffe7a8', x - 5, y - 5, 14, 14, 0.12);
+  }
+  // beanbags
+  const n = room.w > 400 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    beanbag(ctx, [pal.accent, pal.glow, pal.trim][i % 3], room.x + 24 + i * (room.w * 0.26), room.floor, 64);
+  }
+  // hanging egg chair (wider rooms)
+  if (room.w > 560) {
+    const ex = room.x + room.w * 0.7;
+    r(ctx, pal.trim, ex + 28, room.y, 3, room.floor - room.y - 120);
+    ring(ctx, pal.furniture, ex + 30, room.floor - 84, 34, 5);
+    for (let k = -28; k < 30; k += 8) r(ctx, pal.furnitureDark, ex + 30 + k, room.floor - 116 + Math.abs(k) * 0.3, 2, 60); // wicker
+    r(ctx, pal.accent, ex + 10, room.floor - 76, 40, 18); // cushion
+    hl(ctx, ex + 12, room.floor - 76, 36, 3, 0.3);
+  }
+  // record player on a crate
+  const rx = room.x + room.w * 0.5 - 30;
+  r(ctx, pal.furniture, rx, room.floor - 34, 54, 34);
+  for (let k = 0; k < 4; k++) r(ctx, ['#e86a5a', '#3a8fd4', '#ffd166', '#7fc95c'][k], rx + 6 + k * 11, room.floor - 28, 9, 22); // records
+  r(ctx, pal.furnitureDark, rx - 2, room.floor - 46, 58, 12);
+  disc(ctx, '#14181d', rx + 22, room.floor - 48, 10);
+  disc(ctx, '#e86a5a', rx + 22, room.floor - 48, 3);
+  r(ctx, pal.trim, rx + 40, room.floor - 54, 3, 10);
+  // music notes drifting up
+  for (let k = 0; k < 3; k++) {
+    const nx = rx + 30 + k * 16;
+    const ny = room.floor - 78 - k * 18;
+    r(ctx, pal.glow, nx, ny, 6, 5);
+    r(ctx, pal.glow, nx + 4, ny - 12, 2, 13);
   }
   // lava lamp
   const lx = room.x + room.w - 48;
@@ -287,18 +361,16 @@ export const chillP: Painter = (ctx, room, pal, rng) => {
   r(ctx, '#ff8fdc', lx + 11, room.floor - 52, 7, 8);
   halo(ctx, '#ff8fdc', lx - 4, room.floor - 64, 36, 60, 0.18);
   r(ctx, pal.furnitureDark, lx + 8, room.floor - 68, 12, 8);
-  // low table with headphones
-  const tx2 = room.x + room.w * 0.42;
-  r(ctx, pal.furniture, tx2, room.floor - 22, 60, 6);
-  r(ctx, pal.furnitureDark, tx2 + 6, room.floor - 16, 6, 16);
-  r(ctx, pal.furnitureDark, tx2 + 48, room.floor - 16, 6, 16);
-  ring(ctx, pal.trim, tx2 + 30, room.floor - 34, 10, 3); // headphones band
-  r(ctx, pal.accent, tx2 + 20, room.floor - 32, 6, 10);
-  r(ctx, pal.accent, tx2 + 34, room.floor - 32, 6, 10);
-  // floor cushions
-  r(ctx, pal.glow, room.x + room.w * 0.3, room.floor - 10, 34, 10);
-  hl(ctx, room.x + room.w * 0.3, room.floor - 10, 34, 3);
-  if (rng.chance(0.7)) poster(ctx, pal, room.x + room.w * 0.35, room.y + 30, 40, 28);
+  // potted monstera
+  const mx = room.x + room.w - 96;
+  if (mx > rx + 70) {
+    r(ctx, pal.furnitureDark, mx, room.floor - 24, 26, 24);
+    for (const [ox, oy, rad] of [[4, 36, 10], [22, 44, 12], [12, 58, 11], [-4, 52, 8]] as const) {
+      disc(ctx, '#3f8a3a', mx + ox, room.floor - oy, rad);
+      sh(ctx, mx + ox, room.floor - oy, 2, rad, 0.3);
+    }
+  }
+  if (rng.chance(0.5)) poster(ctx, pal, room.x + room.w * 0.3, room.y + 46, 40, 28);
 };
 
 export const buffetP: Painter = (ctx, room, pal, rng) => {
@@ -375,55 +447,105 @@ export const libraryP: Painter = (ctx, room, pal, rng, _def, theme) => {
 };
 
 export const greenhouseP: Painter = (ctx, room, pal, rng) => {
-  // grow lamps with light cones
+  // Plants are GREEN in every theme (their identity colour); the theme shows
+  // in the beds, lamps and fittings.
+  const LEAF = ['#3f8a3a', '#5aa648', '#7cc45a'];
+  // grow lamps: housing + bright tube, each a real light source
   for (let x = room.x + 32; x < room.x + room.w - 48; x += 104) {
-    r(ctx, pal.trim, x, room.y + 8, 72, 10);
-    r(ctx, pal.glow, x + 8, room.y + 18, 56, 6);
-    ctx.globalAlpha = 0.08;
-    ctx.fillStyle = pal.glow;
-    ctx.fillRect(x + 4, room.y + 24, 64, room.h - 48);
-    ctx.globalAlpha = 1;
+    r(ctx, pal.trim, x + 34, room.y, 3, 10);
+    r(ctx, pal.furnitureDark, x, room.y + 8, 72, 10);
+    r(ctx, '#ff9ae6', x + 6, room.y + 18, 60, 5); // full-spectrum LEDs
+    halo(ctx, '#ffb8f0', x - 6, room.y + 14, 84, 30, 0.22);
   }
-  // raised beds with crops
-  let px = room.x + 20;
-  while (px < room.x + room.w - 68) {
-    const bw = rng.int(52, 76);
-    shadow(ctx, px, room.floor, bw);
-    r(ctx, pal.furnitureDark, px, room.floor - 32, bw, 32);
-    hl(ctx, px, room.floor - 32, bw, 4);
-    sh(ctx, px + 4, room.floor - 28, bw - 8, 8, 0.35);
-    const stems = rng.int(2, 4);
-    for (let s = 0; s < stems; s++) {
-      const sx = px + 8 + s * (bw / stems);
-      const ph = rng.int(28, Math.min(104, room.h - 80));
-      r(ctx, pal.accent, sx, room.floor - 32 - ph, 6, ph);
-      r(ctx, pal.accent, sx - 8, room.floor - 32 - ph + 12, 10, 8);
-      r(ctx, pal.accent, sx + 6, room.floor - 32 - ph + 24, 10, 8);
-      r(ctx, pal.glow, sx - 2, room.floor - 40 - ph, 10, 10);
-      if (rng.chance(0.5)) disc(ctx, '#ff6b5e', sx + 10, room.floor - 32 - ph * 0.5, 5); // tomato
+  // irrigation pipe along the wall with drippers
+  const pipeY = room.y + room.h * 0.55;
+  r(ctx, pal.trim, room.x + 20, pipeY, room.w - 88, 5);
+  hl(ctx, room.x + 20, pipeY, room.w - 88, 1, 0.3);
+  // trellis vines climbing the back wall
+  for (let x = room.x + 40; x < room.x + room.w - 90; x += rng.int(80, 120)) {
+    const top = room.y + 30;
+    const bottom = pipeY - 6;
+    for (let y = top; y < bottom; y += 14) r(ctx, pal.furniture, x - 14, y, 30, 2); // trellis rungs
+    r(ctx, pal.furniture, x - 14, top, 2, bottom - top);
+    r(ctx, pal.furniture, x + 14, top, 2, bottom - top);
+    let vx = x;
+    for (let y = bottom; y > top; y -= 6) {
+      vx += rng.int(-3, 3);
+      vx = Math.max(x - 12, Math.min(x + 10, vx));
+      r(ctx, LEAF[0], vx, y, 4, 7);
+      if (rng.chance(0.55)) r(ctx, LEAF[rng.int(1, 2)], vx + (rng.chance(0.5) ? -7 : 4), y, 7, 5);
+      if (rng.chance(0.08)) disc(ctx, '#ff6b5e', vx + 2, y + 4, 4); // tomato
     }
-    px += bw + rng.int(12, 28);
   }
-  // vines + butterfly
-  for (let x = room.x + 40; x < room.x + room.w - 24; x += rng.int(68, 112)) {
-    const vh = rng.int(36, Math.min(112, room.h * 0.42));
-    r(ctx, pal.accent, x, room.y + 20, 6, vh);
-    r(ctx, pal.accent, x - 6, room.y + 20 + vh * 0.4, 8, 8);
-    r(ctx, pal.glow, x - 2, room.y + 20 + vh, 12, 10);
+  // raised beds full of different crops
+  let px = room.x + 40;
+  let kind = rng.int(0, 3);
+  while (px < room.x + room.w - 100) {
+    const bw = rng.int(64, 90);
+    shadow(ctx, px, room.floor, bw);
+    r(ctx, pal.furnitureDark, px, room.floor - 34, bw, 34);
+    hl(ctx, px, room.floor - 34, bw, 3, 0.2);
+    for (let k = 10; k < bw; k += 22) sh(ctx, px + k, room.floor - 30, 2, 30, 0.25); // board joints
+    r(ctx, '#4a3324', px + 3, room.floor - 38, bw - 6, 6); // soil
+    const base = room.floor - 38;
+    switch (kind % 4) {
+      case 0: // leafy bushes
+        for (let k = 10; k < bw - 6; k += 18) {
+          disc(ctx, LEAF[0], px + k, base - 10, 10);
+          disc(ctx, LEAF[1], px + k - 3, base - 15, 7);
+          disc(ctx, LEAF[2], px + k + 2, base - 18, 4);
+        }
+        break;
+      case 1: // sunflowers
+        for (let k = 14; k < bw - 8; k += 26) {
+          const h = rng.int(60, Math.min(140, room.h - 110));
+          r(ctx, LEAF[0], px + k, base - h, 4, h);
+          r(ctx, LEAF[1], px + k - 10, base - h * 0.5, 10, 5);
+          r(ctx, LEAF[1], px + k + 4, base - h * 0.35, 10, 5);
+          disc(ctx, '#ffd23f', px + k + 2, base - h, 11);
+          disc(ctx, '#6b3e1e', px + k + 2, base - h, 5);
+        }
+        break;
+      case 2: // staked tomatoes
+        for (let k = 12; k < bw - 8; k += 24) {
+          const h = rng.int(50, Math.min(110, room.h - 120));
+          r(ctx, '#a0703f', px + k + 6, base - h - 6, 3, h + 6); // stake
+          for (let y = base - h; y < base; y += 8) {
+            r(ctx, LEAF[rng.int(0, 2)], px + k + rng.int(-2, 4), y, 10, 7);
+            if (rng.chance(0.3)) disc(ctx, '#ff4f3e', px + k + rng.int(0, 10), y + 4, 4);
+          }
+        }
+        break;
+      default: // lettuce + carrot tops
+        for (let k = 8; k < bw - 6; k += 14) {
+          disc(ctx, LEAF[2], px + k, base - 6, 7);
+          disc(ctx, LEAF[1], px + k, base - 8, 4);
+          r(ctx, '#ff8a2a', px + k + 6, base - 2, 4, 4);
+        }
+    }
+    px += bw + rng.int(14, 26);
+    kind++;
   }
-  const bx = room.x + room.w * 0.5;
-  r(ctx, '#ffd166', bx, room.y + room.h * 0.4, 5, 5);
-  r(ctx, '#ffd166', bx + 6, room.y + room.h * 0.4 - 2, 5, 5);
-  // water tank + drip line
+  // butterflies
+  for (let k = 0; k < 2; k++) {
+    const bx = room.x + rng.int(60, room.w - 120);
+    const by = room.y + rng.int(50, Math.max(60, room.h * 0.4));
+    r(ctx, ['#ffd166', '#9ad8ff'][k], bx, by, 5, 5);
+    r(ctx, ['#ffd166', '#9ad8ff'][k], bx + 7, by - 2, 5, 5);
+    r(ctx, '#2a2a2a', bx + 5, by, 2, 6);
+  }
+  // water tank + gauge
   const tx = room.x + room.w - 60;
-  r(ctx, pal.furnitureDark, tx, room.floor - 84, 44, 84);
-  hl(ctx, tx, room.floor - 84, 44, 4);
-  r(ctx, '#9fd8ea', tx + 8, room.floor - 72, 28, 44);
-  r(ctx, pal.glow, tx + 16, room.floor - 24, 12, 8); // gauge
-  r(ctx, pal.trim, room.x + 20, room.y + room.h * 0.55, room.w - 88, 4);
-  // watering can
-  r(ctx, '#7fd4d4', room.x + 8, room.floor - 18, 22, 18);
-  r(ctx, '#7fd4d4', room.x + 28, room.floor - 14, 10, 4);
+  r(ctx, pal.furnitureDark, tx, room.floor - 96, 44, 96);
+  hl(ctx, tx, room.floor - 96, 44, 4);
+  r(ctx, '#9fd8ea', tx + 8, room.floor - 84, 28, 52);
+  r(ctx, '#6fb8d8', tx + 8, room.floor - 60, 28, 28);
+  hl(ctx, tx + 10, room.floor - 82, 4, 48, 0.4);
+  r(ctx, pal.glow, tx + 16, room.floor - 24, 12, 8);
+  // watering can + seed sacks
+  r(ctx, '#7fd4d4', room.x + 8, room.floor - 20, 24, 20);
+  r(ctx, '#7fd4d4', room.x + 30, room.floor - 18, 12, 4);
+  r(ctx, '#7fd4d4', room.x + 12, room.floor - 26, 14, 4);
 };
 
 export const closetP: Painter = (ctx, room, pal, rng) => {
@@ -493,6 +615,9 @@ export const classroomP: Painter = (ctx, room, pal, rng) => {
     r(ctx, '#f2ecd8', dx + 12, room.floor - 41, 18, 5); // notebook
     r(ctx, pal.furnitureDark, dx + 62, room.floor - 50, 6, 50); // chair
     r(ctx, pal.furniture, dx + 58, room.floor - 28, 20, 5);
+    // a student by each desk — half of them know the answer!
+    figure(ctx, dx + 92, room.floor, ['#e86a5a', '#3a8fd4', '#7fc95c', '#ffd166'][d % 4], d % 2 === 0 ? 'cheer' : 'stand',
+      ['#f1c27d', '#c68642', '#8d5524', '#e0ac69'][(d + 1) % 4]);
   }
   // globe + backpack + clock
   disc(ctx, pal.accent, room.x + room.w - 24, room.floor - 60, 11);

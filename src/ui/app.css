@@ -534,6 +534,10 @@ canvas.world {
   pointer-events: none;
 }
 
+.card-thumb.pending {
+  background: #141b25;
+}
+
 .card-info {
   min-width: 0;
 }

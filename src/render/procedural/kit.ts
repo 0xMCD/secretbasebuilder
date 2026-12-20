@@ -15,7 +15,8 @@
  * else.
  */
 import type { ModuleDef, ThemePalette } from '../../core/types';
-import { fx } from '../fx';
+import { drawSoftGlow, fx } from '../fx';
+import type { Light } from './finish';
 import type { Rng } from './rng';
 
 export type Ctx = CanvasRenderingContext2D;
@@ -65,15 +66,49 @@ export const hl = (ctx: Ctx, x: number, y: number, w: number, h: number, a = 0.1
 export const shadow = (ctx: Ctx, x: number, floor: number, w: number) =>
   sh(ctx, x, floor - 4, w, 4, 0.25);
 
+// --- light sources (collected while painting a room; see finish.ts) ---
+
+let lights: Light[] | null = null;
+/** While painting a room's props, halos go to their own glow layer so the
+ * bevel/outline pass never treats translucent glow as a solid shape. */
+let glowCtx: Ctx | null = null;
+
+export function beginLights(glow: Ctx | null): void {
+  lights = [];
+  glowCtx = glow;
+}
+
+export function endLights(): Light[] {
+  const out = lights ?? [];
+  lights = null;
+  glowCtx = null;
+  return out;
+}
+
+export function addLight(l: Light): void {
+  lights?.push(l);
+}
+
 /** Glow halo around a light source. Every halo breathes at runtime: it also
  * emits a matching 'glow' fx hint, which is what makes lamps, torches, neon
- * and lava feel alive without any per-painter work. */
+ * and lava feel alive without any per-painter work. Every halo is also a
+ * light source for the room lighting pass. */
 export const halo = (ctx: Ctx, color: string, x: number, y: number, w: number, h: number, a = 0.16) => {
-  ctx.globalAlpha = a;
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-  ctx.globalAlpha = 1;
+  const target = glowCtx ?? ctx;
+  if (glowCtx) glowCtx.setTransform(ctx.getTransform());
+  target.globalAlpha = Math.min(0.42, a * 2.2); // soft falloff needs a hotter core; capped so stacks don't blow out
+  const hex = /^#[0-9a-f]{6}$/i.test(color);
+  if (hex) {
+    drawSoftGlow(target, color, x, y, w, h);
+  } else {
+    target.fillStyle = color;
+    target.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+  target.globalAlpha = 1;
   fx(ctx, { kind: 'glow', x, y, w, h, color, a: a * 0.8 });
+  if (/^#[0-9a-f]{6}$/i.test(color)) {
+    addLight({ x: x + w / 2, y: y + h / 2, radius: Math.max(40, Math.max(w, h) * 1.8), color, strength: a * 0.9 });
+  }
 };
 
 /** Blocky circle (stepped rects) — the pixel-art way to draw round things. */
@@ -105,24 +140,11 @@ export function setLightFloor(y: number | null): void {
   lightFloor = y;
 }
 
-/** A faint cone from a ceiling fixture down to a warm pool on the floor. */
-function lightPool(ctx: Ctx, color: string, cx: number, fromY: number) {
+/** A ceiling fixture lights the room: a strong light with a floor pool
+ * (rendered smoothly by finish.ts applyLighting). */
+function lightPool(_ctx: Ctx, color: string, cx: number, fromY: number) {
   if (lightFloor === null || lightFloor - fromY < 40) return;
-  const floor = lightFloor;
-  const steps = 6;
-  const span = floor - fromY;
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.035;
-  for (let i = 0; i < steps; i++) {
-    const t = i / steps;
-    const half = 16 + t * 64;
-    ctx.fillRect(Math.round(cx - half), Math.round(fromY + span * t), Math.round(half * 2), Math.round(span / steps) + 1);
-  }
-  ctx.globalAlpha = 0.14;
-  ctx.fillRect(Math.round(cx - 70), floor, 140, 5); // pool on the floor
-  ctx.globalAlpha = 0.08;
-  ctx.fillRect(Math.round(cx - 100), floor + 5, 200, 7);
-  ctx.globalAlpha = 1;
+  addLight({ x: cx, y: fromY, radius: 150, color, strength: 0.3, pool: true });
 }
 
 // --- theme-variant furniture ---
@@ -524,13 +546,89 @@ export function themeFlavor(ctx: Ctx, room: Interior, pal: ThemePalette, rng: Rn
       }
       // gold skirting + floor sparkles
       r(ctx, '#f5c542', room.x, room.floor - 2, room.w, 2);
-      for (let i = 0; i < Math.floor(room.w / 120); i++) {
+      // a couple of glints (not a starfield — the velvet carries the wall)
+      for (let i = 0; i < Math.min(3, Math.floor(room.w / 260)); i++) {
         const sx = room.x + rng.int(16, room.w - 20);
-        const sy = room.y + rng.int(20, room.h - 24);
+        const sy = room.y + rng.int(20, Math.max(21, room.h / 2));
+        ctx.globalAlpha = 0.7;
         r(ctx, '#ffffff', sx, sy - 4, 2, 10);
         r(ctx, '#ffffff', sx - 4, sy, 10, 2);
+        ctx.globalAlpha = 1;
       }
       break;
     }
   }
+}
+
+// --- tiny pixel font (3×5 glyphs) for signs ---
+
+const GLYPHS: Record<string, string> = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',
+  E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
+  I: '111010010010111', K: '101101110101101', L: '100100100100111', M: '101111111101101',
+  N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101',
+  S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010',
+  W: '101101111111101', Y: '101101010010010', Z: '111001010100111', '!': '010010010000010',
+  ' ': '000000000000000',
+};
+
+/** Blocky sign text: each glyph is 3×5 cells of `px` art pixels, 1-cell gap. */
+export function pixelText(ctx: Ctx, color: string, text: string, x: number, y: number, px: number): number {
+  let cx = x;
+  for (const ch of text.toUpperCase()) {
+    const g = GLYPHS[ch] ?? GLYPHS[' '];
+    for (let i = 0; i < 15; i++) {
+      if (g[i] === '1') r(ctx, color, cx + (i % 3) * px, y + Math.floor(i / 3) * px, px, px);
+    }
+    cx += 4 * px;
+  }
+  return cx - x - px; // rendered width
+}
+
+/** A little kid figure (athlete, visitor…) standing on `floor`, ~52px tall.
+ * pose 'run' spreads the legs and swings an arm; 'cheer' throws both up. */
+export function figure(
+  ctx: Ctx,
+  x: number,
+  floor: number,
+  shirt: string,
+  pose: 'stand' | 'run' | 'cheer' = 'stand',
+  skin = '#f1c27d',
+  hair = '#3a2a1c',
+) {
+  const pants = '#2a3550';
+  if (pose === 'run') {
+    r(ctx, pants, x - 8, floor - 22, 6, 18);
+    r(ctx, pants, x + 4, floor - 22, 6, 14);
+    r(ctx, pants, x + 8, floor - 10, 6, 6);
+    r(ctx, '#eef2f5', x - 10, floor - 4, 8, 4); // shoes
+    r(ctx, '#eef2f5', x + 10, floor - 6, 8, 4);
+  } else {
+    r(ctx, pants, x - 6, floor - 22, 5, 20);
+    r(ctx, pants, x + 2, floor - 22, 5, 20);
+    r(ctx, '#eef2f5', x - 7, floor - 3, 7, 3);
+    r(ctx, '#eef2f5', x + 2, floor - 3, 7, 3);
+  }
+  r(ctx, shirt, x - 8, floor - 40, 17, 20); // torso
+  hl(ctx, x - 8, floor - 40, 17, 3, 0.25);
+  if (pose === 'cheer') {
+    r(ctx, shirt, x - 13, floor - 54, 5, 16);
+    r(ctx, shirt, x + 9, floor - 54, 5, 16);
+    r(ctx, skin, x - 13, floor - 58, 5, 5);
+    r(ctx, skin, x + 9, floor - 58, 5, 5);
+  } else if (pose === 'run') {
+    r(ctx, shirt, x - 14, floor - 38, 6, 12);
+    r(ctx, shirt, x + 9, floor - 44, 6, 10);
+    r(ctx, skin, x - 14, floor - 27, 5, 4);
+    r(ctx, skin, x + 10, floor - 48, 5, 4);
+  } else {
+    r(ctx, shirt, x - 12, floor - 38, 5, 14);
+    r(ctx, shirt, x + 8, floor - 38, 5, 14);
+    r(ctx, skin, x - 12, floor - 25, 5, 4);
+    r(ctx, skin, x + 8, floor - 25, 5, 4);
+  }
+  r(ctx, skin, x - 6, floor - 54, 13, 14); // head
+  r(ctx, hair, x - 7, floor - 57, 15, 5);
+  r(ctx, '#14181d', x - 2, floor - 49, 2, 2); // eyes
+  r(ctx, '#14181d', x + 3, floor - 49, 2, 2);
 }

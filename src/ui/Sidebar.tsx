@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { CATEGORIES, KINDS, THEMES, getDef } from '../core/catalog';
 import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
@@ -186,7 +186,7 @@ function KindCard({
           if (canvasRef.current) beginCatalogDrag(def.id, theme.id, e.nativeEvent, canvasRef.current);
         }}
       >
-        <img className="card-thumb" src={getThumbnailURL(def, theme.id)} alt="" draggable={false} />
+        <LazyThumb defId={def.id} themeId={theme.id} />
         <div className="card-info">
           <div className="card-name">{kind.name}</div>
           <div className="card-meta">
@@ -231,3 +231,41 @@ function KindCard({
     </div>
   );
 }
+
+/**
+ * Card thumbnail that only renders its sprite once the card scrolls near the
+ * viewport — every thumbnail means generating a full procedural sprite, and
+ * the catalog has 50+ cards.
+ */
+function LazyThumb({ defId, themeId }: { defId: string; themeId: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '300px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  const def = getDef(defId)!;
+  return (
+    <img
+      ref={ref}
+      className={near ? 'card-thumb' : 'card-thumb pending'}
+      src={near ? getThumbnailURL(def, themeId) : EMPTY_GIF}
+      style={near ? undefined : { aspectRatio: `${def.w} / ${def.h}` }}
+      alt=""
+      draggable={false}
+    />
+  );
+}
+
+const EMPTY_GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';

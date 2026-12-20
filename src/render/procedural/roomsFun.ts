@@ -6,7 +6,7 @@
 import { fx } from '../fx';
 import type { Rng } from './rng';
 import {
-  ceilingLamp, couch, disc, floodLight, halo, hl, r, ring, rug, scoreboard,
+  ceilingLamp, couch, disc, figure, floodLight, halo, hl, pixelText, r, ring, rug, scoreboard,
   sh, shadow, shelf, table, wallScreen, type Ctx, type Interior, type Painter,
 } from './kit';
 
@@ -81,6 +81,53 @@ function paddedWalls(ctx: Ctx, room: Interior, color: string) {
   ctx.globalAlpha = 1;
 }
 
+/** Game day at field level: a big team mural on the wall between the stands
+ * and the field, ad hoardings along the sideline, players mid-play. Shared
+ * by the four field sports so the halls' lower wall isn't bare. */
+function stadiumLife(ctx: Ctx, room: Interior, rng: Rng, fieldTop: number) {
+  const HOME = '#e63946';
+  const AWAY = '#1d6fd8';
+  // team mural: GO TEAM! between two crests
+  const px = Math.max(5, Math.min(9, Math.round(room.w / 160)));
+  const label = 'GO TEAM!';
+  const tw = label.length * 4 * px - px;
+  const ty = fieldTop - 40 - 5 * px - 36;
+  if (ty > room.y + room.h * 0.45) {
+    const tx = room.x + room.w / 2 - tw / 2;
+    r(ctx, '#14181d', tx - 16, ty - 12, tw + 32, 5 * px + 24);
+    pixelText(ctx, '#ffd166', label, tx, ty, px);
+    for (const [cx, c] of [[tx - 16 - 5 * px, HOME], [tx + tw + 16 + 5 * px, AWAY]] as const) {
+      disc(ctx, '#eef2f5', cx, ty + 2.5 * px, 4 * px);
+      disc(ctx, c, cx, ty + 2.5 * px, 3.3 * px);
+      // star emblem (5×5 cells)
+      const STAR = ['00100', '01110', '11111', '01110', '01010'];
+      const cs = Math.max(2, Math.round(px * 0.9));
+      STAR.forEach((row, ry) => {
+        for (let rx = 0; rx < 5; rx++) {
+          if (row[rx] === '1') r(ctx, '#ffd166', cx - 2.5 * cs + rx * cs, ty + 2.5 * px - 2.5 * cs + ry * cs, cs, cs);
+        }
+      });
+    }
+  }
+  // sideline ad hoardings
+  const ads = ['#e63946', '#1d6fd8', '#2a9d4f', '#f4a261', '#8e44ad'];
+  const hy = fieldTop - 30;
+  for (let x = room.x + 40, i = 0; x < room.x + room.w - 100; x += 92, i++) {
+    r(ctx, ads[i % ads.length], x, hy, 86, 26);
+    hl(ctx, x, hy, 86, 3, 0.3);
+    r(ctx, '#ffffff', x + 10, hy + 9, 30 + (i % 3) * 8, 5);
+    r(ctx, '#ffffff', x + 10, hy + 16, 18, 3);
+    sh(ctx, x, hy + 22, 86, 4, 0.25);
+  }
+  // players mid-game, two teams
+  const n = Math.max(3, Math.floor(room.w / 220));
+  for (let i = 0; i < n; i++) {
+    const x = room.x + 110 + ((room.w - 220) * (i + rng.range(0.1, 0.9))) / n;
+    figure(ctx, x, room.floor - 6, i % 2 ? AWAY : HOME, rng.chance(0.7) ? 'run' : 'cheer', ['#f1c27d', '#c68642', '#8d5524', '#e0ac69'][rng.int(0, 3)]);
+  }
+}
+
+
 export const entertainmentP: Painter = (ctx, room, pal, rng, _def, theme) => {
   const sw = room.w * 0.4;
   const sx = room.x + room.w * 0.52;
@@ -105,73 +152,89 @@ export const entertainmentP: Painter = (ctx, room, pal, rng, _def, theme) => {
 };
 
 export const gameroomP: Painter = (ctx, room, pal, rng) => {
-  // neon zigzag sign
-  const nx = room.x + room.w * 0.52;
-  ctx.globalAlpha = 0.9;
-  for (let i = 0; i < 5; i++) r(ctx, pal.accent, nx + i * 16, room.y + 20 + (i % 2) * 12, 16, 6);
-  ctx.globalAlpha = 1;
-  halo(ctx, pal.accent, nx - 12, room.y + 10, 104, 44, 0.18);
+  // GAMES neon sign
+  const nx = room.x + room.w * 0.36;
+  const tw = pixelText(ctx, '#ff8fdc', 'GAMES', nx, room.y + 22, 4);
+  halo(ctx, '#ff8fdc', nx - 10, room.y + 12, tw + 20, 40, 0.2);
   // arcade cabinets
   const n = room.w > 760 ? 3 : 2;
-  for (let i = 0; i < n; i++) {
-    const ax = room.x + 20 + i * 84;
-    shadow(ctx, ax, room.floor, 64);
-    r(ctx, pal.furnitureDark, ax, room.floor - 104, 64, 104);
-    hl(ctx, ax, room.floor - 104, 6, 104);
-    r(ctx, pal.accent, ax + 4, room.floor - 104, 56, 12); // marquee
-    halo(ctx, pal.accent, ax, room.floor - 112, 64, 16, 0.2);
-    r(ctx, '#0d1117', ax + 8, room.floor - 88, 48, 32); // screen
-    r(ctx, pal.glow, ax + 12 + rng.int(0, 16), room.floor - 84, rng.int(8, 20), 6);
-    r(ctx, pal.glow, ax + 12 + rng.int(0, 24), room.floor - 72, rng.int(6, 12), 6);
-    r(ctx, pal.trim, ax + 8, room.floor - 48, 48, 12); // control deck
-    disc(ctx, pal.accent, ax + 18, room.floor - 44, 4); // joystick
-    disc(ctx, pal.glow, ax + 34, room.floor - 44, 3);
-    disc(ctx, pal.glow, ax + 44, room.floor - 44, 3);
-  }
+  const cabC = ['#3a2f6e', '#1e5a7a', '#7a2a4a'];
+  const glowC = ['#ff8fdc', '#38e1ff', '#ffd166'];
+  for (let i = 0; i < n; i++) cabinet(ctx, pal, room.x + 20 + i * 72, room.floor, cabC[i], glowC[i], rng);
+  const left = room.x + 20 + n * 72 + 16;
   // dartboard
-  const dx = room.x + room.w - 64;
-  disc(ctx, pal.trim, dx, room.y + 52, 20);
-  disc(ctx, pal.accent, dx, room.y + 52, 14);
-  disc(ctx, pal.glow, dx, room.y + 52, 8);
-  disc(ctx, '#14181d', dx, room.y + 52, 3);
-  r(ctx, '#ffd166', dx - 1, room.y + 38, 2, 10); // stuck dart
+  const dx = room.x + room.w - 54;
+  r(ctx, '#3a2a1c', dx - 26, room.y + 26, 52, 52);
+  disc(ctx, '#14181d', dx, room.y + 52, 22);
+  disc(ctx, '#e63946', dx, room.y + 52, 18);
+  disc(ctx, '#eef2f5', dx, room.y + 52, 13);
+  disc(ctx, '#2a9d4f', dx, room.y + 52, 8);
+  disc(ctx, '#e63946', dx, room.y + 52, 3);
+  r(ctx, '#ffd166', dx + 3, room.y + 40, 2, 10);
+  r(ctx, '#ffd166', dx - 9, room.y + 54, 2, 10);
+  // framed high scores (only where they don't crowd the dartboard)
+  if (room.w > 640) {
+    const hsx = room.x + room.w * 0.64;
+    for (let i = 0; i < 3; i++) {
+      r(ctx, pal.trim, hsx + i * 34, room.y + 34, 26, 32);
+      r(ctx, '#0d1117', hsx + 3 + i * 34, room.y + 38, 20, 24);
+      r(ctx, pal.glow, hsx + 6 + i * 34, room.y + 42, 14, 4);
+      r(ctx, pal.accent, hsx + 6 + i * 34, room.y + 50, 10, 4);
+    }
+  }
   // air-hockey table in the middle (wide rooms)
   if (room.w > 820) {
-    const ahx = room.x + room.w * 0.42;
+    const ahx = room.x + room.w * 0.4;
     const ahw = Math.min(190, room.w * 0.2);
     shadow(ctx, ahx, room.floor, ahw);
-    r(ctx, '#3a8fd4', ahx, room.floor - 48, ahw, 14); // rim
-    r(ctx, '#eef2f5', ahx + 6, room.floor - 44, ahw - 12, 8); // air surface
-    r(ctx, '#e86a5a', ahx + ahw / 2 - 2, room.floor - 44, 4, 8); // center line
-    disc(ctx, '#14181d', ahx + ahw * 0.3, room.floor - 40, 4); // puck
-    disc(ctx, '#e86a5a', ahx + ahw * 0.72, room.floor - 42, 6); // striker
-    r(ctx, pal.furnitureDark, ahx + 10, room.floor - 34, 12, 34); // legs
-    r(ctx, pal.furnitureDark, ahx + ahw - 22, room.floor - 34, 12, 34);
-    fx(ctx, { kind: 'sparkle', x: ahx + 8, y: room.floor - 44, w: ahw - 16, h: 8, color: '#ffffff', n: 3, speed: 1.6 });
+    r(ctx, '#3a8fd4', ahx, room.floor - 52, ahw, 16);
+    r(ctx, '#eef2f5', ahx + 6, room.floor - 48, ahw - 12, 8);
+    r(ctx, '#e86a5a', ahx + ahw / 2 - 2, room.floor - 48, 4, 8);
+    disc(ctx, '#14181d', ahx + ahw * 0.3, room.floor - 44, 4);
+    disc(ctx, '#e86a5a', ahx + ahw * 0.72, room.floor - 46, 6);
+    r(ctx, '#2c5f8a', ahx + 10, room.floor - 36, 14, 36);
+    r(ctx, '#2c5f8a', ahx + ahw - 24, room.floor - 36, 14, 36);
+    fx(ctx, { kind: 'sparkle', x: ahx + 8, y: room.floor - 48, w: ahw - 16, h: 8, color: '#ffffff', n: 3, speed: 1.6 });
   }
-  // framed high-score wall between sign and dartboard
-  const hsx = room.x + room.w * 0.72;
-  for (let i = 0; i < 3; i++) {
-    r(ctx, pal.trim, hsx + i * 34, room.y + 34, 26, 32);
-    r(ctx, '#0d1117', hsx + 3 + i * 34, room.y + 38, 20, 24);
-    r(ctx, pal.glow, hsx + 6 + i * 34, room.y + 42, 14, 4);
-    r(ctx, pal.accent, hsx + 6 + i * 34, room.y + 50, 10, 4);
-  }
-  // pool table
   if (room.w > 600) {
-    const px = room.x + room.w - 220;
-    shadow(ctx, px, room.floor, 176);
-    r(ctx, pal.furniture, px, room.floor - 44, 176, 12);
-    r(ctx, '#2e7d4f', px + 8, room.floor - 40, 160, 20);
-    r(ctx, '#0d1117', px + 8, room.floor - 40, 8, 8);
-    r(ctx, '#0d1117', px + 160, room.floor - 40, 8, 8);
-    r(ctx, pal.furnitureDark, px + 12, room.floor - 20, 12, 20);
-    r(ctx, pal.furnitureDark, px + 152, room.floor - 20, 12, 20);
-    disc(ctx, '#ffd166', px + rng.int(30, 120), room.floor - 34, 4);
-    disc(ctx, '#ffffff', px + rng.int(30, 140), room.floor - 32, 4);
-    r(ctx, pal.trim, px + 40, room.floor - 52, 100, 4); // cue
+    // pool table: wood rail, green felt, pockets, racked balls, cue
+    const pw = 200;
+    const px = room.x + room.w - pw - 40;
+    shadow(ctx, px, room.floor, pw);
+    r(ctx, '#5a3a22', px, room.floor - 58, pw, 16);
+    hl(ctx, px, room.floor - 58, pw, 3, 0.25);
+    r(ctx, '#2e7d4f', px + 10, room.floor - 56, pw - 20, 8);
+    for (const pk of [px + 4, px + pw / 2 - 5, px + pw - 14]) r(ctx, '#0d1117', pk, room.floor - 58, 10, 6);
+    r(ctx, '#4a2f1b', px + 6, room.floor - 42, pw - 12, 10);
+    for (const lx of [px + 12, px + pw - 30]) {
+      r(ctx, '#4a2f1b', lx, room.floor - 32, 18, 32);
+      r(ctx, '#3a2414', lx - 2, room.floor - 6, 22, 6);
+    }
+    const balls = ['#ffd166', '#1d6fd8', '#e63946', '#8e44ad', '#ff7b2e', '#2a9d4f'];
+    for (let i = 0; i < 6; i++) disc(ctx, balls[i], px + pw * 0.62 + (i % 3) * 9, room.floor - 64 + Math.floor(i / 3) * 0, 4);
+    disc(ctx, '#ffffff', px + pw * 0.25, room.floor - 64, 4);
+    r(ctx, '#c9a26b', px + 20, room.floor - 76, 120, 4); // cue
+    r(ctx, '#eef2f5', px + 136, room.floor - 76, 6, 4);
+    ceilingLamp(ctx, pal, 'realistic', px + pw / 2, room.y);
+  } else {
+    // foosball table for the small room
+    const fw = Math.min(170, room.x + room.w - 70 - left);
+    const fxx = left + 10;
+    shadow(ctx, fxx, room.floor, fw);
+    r(ctx, '#2c3138', fxx, room.floor - 60, fw, 22); // box
+    r(ctx, '#2e7d4f', fxx + 6, room.floor - 56, fw - 12, 10); // pitch
+    r(ctx, '#eef2f5', fxx + fw / 2 - 1, room.floor - 56, 2, 10);
+    for (let k = 0; k < 4; k++) {
+      const rx2 = fxx + 18 + k * ((fw - 36) / 3);
+      r(ctx, '#9aa5b1', rx2, room.floor - 76, 3, 44); // rod
+      r(ctx, k % 2 ? '#e63946' : '#1d6fd8', rx2 - 3, room.floor - 58, 9, 12); // little player
+      r(ctx, '#14181d', rx2 - 2, room.floor - 80, 7, 6); // handle
+    }
+    disc(ctx, '#eef2f5', fxx + fw * 0.4, room.floor - 50, 3);
+    r(ctx, '#2c3138', fxx + 8, room.floor - 38, 12, 38);
+    r(ctx, '#2c3138', fxx + fw - 20, room.floor - 38, 12, 38);
+    ceilingLamp(ctx, pal, 'realistic', fxx + fw / 2, room.y);
   }
-  ceilingLamp(ctx, pal, 'realistic', room.x + room.w * 0.72, room.y);
 };
 
 export const theaterP: Painter = (ctx, room, pal) => {
@@ -343,139 +406,312 @@ export const poolP: Painter = (ctx, room, pal, rng) => {
 };
 
 export const lavaP: Painter = (ctx, room, pal, rng) => {
-  // lava pool with glow layers + bubbles
-  const ly = room.floor - 28;
-  r(ctx, '#7c1f0e', room.x, ly, room.w, 36);
-  r(ctx, '#c9402a', room.x, ly, room.w, 22);
-  r(ctx, '#ff7b2e', room.x, ly, room.w, 10);
-  halo(ctx, '#ff7b2e', room.x, ly - 14, room.w, 16, 0.25);
-  for (let i = 0; i < Math.floor(room.w / 60); i++) {
-    const bx = room.x + rng.int(10, room.w - 16);
-    disc(ctx, '#ffd166', bx, ly + rng.int(2, 8), rng.int(3, 6)); // bubbles
+  const ly = room.floor - 44; // lava surface
+  // jagged volcanic rock framing both walls, rising from the lava
+  const ROCK = '#2b2018';
+  const ROCK_LIT = '#4a3424';
+  for (const side of [0, 1]) {
+    let h = room.h * rng.range(0.55, 0.75);
+    for (let k = 0; k < 7; k++) {
+      const w = 14 + k * 9;
+      const x = side === 0 ? room.x : room.x + room.w - w;
+      r(ctx, ROCK, x, ly - h, w, h + 10);
+      r(ctx, ROCK_LIT, side === 0 ? x + w - 4 : x, ly - h, 4, h); // lava-lit rim
+      h *= rng.range(0.72, 0.88);
+    }
   }
-  fx(ctx, { kind: 'bubble', x: room.x + 6, y: ly - 10, w: room.w - 12, h: 20, color: '#ffd166', speed: 0.7 });
-  fx(ctx, { kind: 'shimmer', x: room.x + 10, y: room.y + 24, w: room.w - 20, h: room.h * 0.3, color: '#ffffff', n: 3, speed: 0.6 });
-  // obsidian stepping stones
-  for (let sx = room.x + 30; sx < room.x + room.w - 50; sx += rng.int(80, 120)) {
-    r(ctx, '#14181d', sx, ly - 8, rng.int(36, 52), 14);
-    hl(ctx, sx + 4, ly - 8, 10, 3, 0.25);
+  // lava: banded, with a bright crust-cracked skin and floating crust plates
+  r(ctx, '#6e1a0c', room.x, ly, room.w, room.floor - ly + 8);
+  r(ctx, '#b8341f', room.x, ly, room.w, 30);
+  r(ctx, '#ff6a24', room.x, ly, room.w, 14);
+  r(ctx, '#ffb347', room.x, ly, room.w, 4);
+  for (let x = room.x + rng.int(0, 30); x < room.x + room.w - 30; x += rng.int(40, 80)) {
+    const w = rng.int(18, 40);
+    r(ctx, '#3a1a10', x, ly + 6 + rng.int(0, 10), w, 5); // crust plate
+    r(ctx, '#ffd166', x + 3, ly + 5, w - 6, 1);
   }
-  // chain-hung platform
-  const px = room.x + room.w * 0.4;
-  r(ctx, pal.trim, px + 6, room.y, 3, room.h * 0.4);
-  r(ctx, pal.trim, px + 50, room.y, 3, room.h * 0.4);
-  r(ctx, '#3a3f45', px - 4, room.y + room.h * 0.4, 68, 10);
-  // rock outcrops + half-sunk skull
-  r(ctx, '#2b2018', room.x + 4, ly - 22, 30, 22);
-  r(ctx, '#2b2018', room.x + room.w - 40, ly - 30, 36, 30);
-  disc(ctx, '#eef2f5', room.x + room.w * 0.68, ly + 4, 9);
-  r(ctx, '#14181d', room.x + room.w * 0.68 - 5, ly + 1, 4, 4); // eye socket
-  r(ctx, '#14181d', room.x + room.w * 0.68 + 2, ly + 1, 4, 4);
-  // heat shimmer + warning stripes
-  for (let i = 0; i < Math.floor(room.w / 90); i++) {
-    hl(ctx, room.x + 20 + i * 90 + rng.int(0, 30), room.y + rng.int(30, 60), 3, rng.int(16, 30), 0.1);
+  for (let i = 0; i < Math.floor(room.w / 50); i++) {
+    disc(ctx, '#ffd166', room.x + rng.int(10, room.w - 16), ly + rng.int(3, 18), rng.int(3, 6)); // bubbles
   }
-  for (let x = room.x; x < room.x + room.w - 12; x += 24) {
-    r(ctx, x % 48 < 24 ? '#ffd166' : '#14181d', x, room.y + room.h * 0.4 + 10, 24, 5);
+  halo(ctx, '#ff7b2e', room.x, ly - 60, room.w, 70, 0.22);
+  halo(ctx, '#ff4a1c', room.x, ly - 160, room.w, 120, 0.08);
+  fx(ctx, { kind: 'bubble', x: room.x + 6, y: ly - 12, w: room.w - 12, h: 24, color: '#ffd166', speed: 0.7 });
+  fx(ctx, { kind: 'shimmer', x: room.x + 10, y: room.y + 24, w: room.w - 20, h: room.h * 0.4, color: '#ffffff', n: 3, speed: 0.6 });
+  // basalt stepping columns of different heights, hex-topped
+  for (let sx = room.x + 110; sx < room.x + room.w - 120; sx += rng.int(90, 130)) {
+    const cw = rng.int(34, 48);
+    const ch = rng.int(16, 40);
+    r(ctx, '#1c1814', sx, ly - ch, cw, ch + 20);
+    r(ctx, '#2e2620', sx + 4, ly - ch - 4, cw - 8, 4);
+    for (let k = 8; k < cw - 4; k += 10) sh(ctx, sx + k, ly - ch, 2, ch + 10, 0.35);
+    r(ctx, '#ff6a24', sx, ly - 2, cw, 2); // lava lapping the base
   }
+  // rope bridge sagging across the top third, with hand ropes
+  const by = room.y + room.h * 0.38;
+  const bx0 = room.x + 70;
+  const bx1 = room.x + room.w - 70;
+  for (const px of [bx0 - 8, bx1]) {
+    r(ctx, pal.furnitureDark, px, by - 40, 8, room.floor - (by - 40));
+  }
+  const sag = Math.min(40, (bx1 - bx0) * 0.06);
+  for (let x = bx0; x < bx1; x += 12) {
+    const t = (x - bx0) / (bx1 - bx0);
+    const y = by + Math.sin(t * Math.PI) * sag;
+    r(ctx, '#a0703f', x, y, 10, 6); // plank
+    r(ctx, '#c9a06a', x, y, 10, 2);
+    r(ctx, '#8a6a3a', x, y - 30 + Math.sin(t * Math.PI) * 4, 12, 2); // hand rope
+    if ((x - bx0) % 36 === 0) r(ctx, '#8a6a3a', x + 4, y - 30 + Math.sin(t * Math.PI) * 4, 2, 30);
+  }
+  // HOT! warning sign on a post
+  const wx = room.x + room.w * 0.3;
+  r(ctx, pal.trim, wx + 18, ly - 74, 4, 40);
+  r(ctx, '#ffd166', wx, ly - 98, 40, 28);
+  r(ctx, '#14181d', wx + 3, ly - 95, 34, 22);
+  r(ctx, '#ffd166', wx + 6, ly - 92, 28, 16);
+  pixelText(ctx, '#c0392b', 'HOT', wx + 8, ly - 89, 2);
+  // half-sunk skull (spooky, never scary)
+  const skx = room.x + room.w * 0.62;
+  disc(ctx, '#eef2f5', skx, ly + 4, 9);
+  r(ctx, '#14181d', skx - 5, ly + 1, 4, 4);
+  r(ctx, '#14181d', skx + 2, ly + 1, 4, 4);
 };
+
+const SKINS = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69'];
+const HAIRS = ['#3a2a1c', '#14181d', '#a0522d', '#e8c46f'];
+
+/** Chunky foam toy blaster pointing left (dir -1) or right (dir 1). */
+function blaster(ctx: Ctx, x: number, y: number, body: string, dir: 1 | -1) {
+  const bx = dir === 1 ? x : x - 34;
+  r(ctx, body, bx, y, 34, 10); // body
+  r(ctx, '#ffd166', dir === 1 ? bx + 34 : bx - 8, y + 2, 8, 6); // barrel
+  r(ctx, '#ff7b2e', dir === 1 ? bx + 42 : bx - 11, y + 2, 3, 6); // orange tip
+  r(ctx, '#2c3138', dir === 1 ? bx + 6 : bx + 20, y + 10, 8, 10); // grip
+  r(ctx, '#eef2f5', bx + 12, y - 5, 12, 5); // dart hopper
+  hl(ctx, bx, y, 34, 3, 0.3);
+}
+
+/** Inflatable foam bunker: stacked rounded blocks with seams and a team stripe. */
+function bunker(ctx: Ctx, x: number, floor: number, w: number, h: number, c: string, kind: number) {
+  shadow(ctx, x - 4, floor, w + 8);
+  if (kind === 0) {
+    // tower: tall block with a peep slot
+    r(ctx, c, x, floor - h, w, h);
+    r(ctx, c, x + 4, floor - h - 6, w - 8, 6);
+    r(ctx, '#14181d', x + w * 0.25, floor - h * 0.7, w * 0.5, 8);
+  } else if (kind === 1) {
+    // wedge: stepped ramp
+    for (let i = 0; i < 4; i++) r(ctx, c, x + (i * w) / 4, floor - h + (i * h) / 5, w - (i * w) / 4, h - (i * h) / 5);
+  } else {
+    // drum: wide cylinder
+    r(ctx, c, x, floor - h, w, h);
+    r(ctx, c, x + 6, floor - h - 6, w - 12, h + 6);
+    sh(ctx, x + w * 0.72, floor - h, w * 0.28, h, 0.12);
+  }
+  hl(ctx, x, floor - h, w, 5, 0.35);
+  r(ctx, '#eef2f5', x, floor - h * 0.45, w, 6); // team stripe
+  ctx.globalAlpha = 0.18;
+  for (let sx = x + 18; sx < x + w - 6; sx += 22) r(ctx, '#000000', sx, floor - h, 2, h); // seams
+  ctx.globalAlpha = 1;
+}
 
 export const trampolineP: Painter = (ctx, room, pal, rng) => {
   paddedWalls(ctx, room, pal.accent);
-  // angled wall-trampoline at the left (park signature move)
-  for (let i = 0; i < 6; i++) {
-    r(ctx, '#3a8fd4', room.x + 8 + i * 10, room.floor - 130 + i * 18, 14, 14);
-    r(ctx, pal.accent, room.x + 4 + i * 10, room.floor - 134 + i * 18, 8, 8); // pad edge
+  const MAT = '#1c2430';
+  const PAD = '#3a8fd4';
+  // BOUNCE! neon sign
+  const px = Math.max(4, Math.min(6, Math.round(room.w / 150)));
+  const label = 'BOUNCE!';
+  const tw = label.length * 4 * px - px;
+  const sgx = room.x + room.w * 0.52 - tw / 2;
+  r(ctx, '#14181d', sgx - 14, room.y + 16, tw + 28, 5 * px + 20);
+  pixelText(ctx, '#ff8fdc', label, sgx, room.y + 26, px);
+  halo(ctx, '#ff8fdc', sgx - 16, room.y + 14, tw + 32, 5 * px + 24, 0.2);
+  // angled wall-trampoline at the left: slanted padded bed
+  const wtH = Math.min(220, room.h * 0.5);
+  for (let i = 0; i < 8; i++) {
+    const y = room.floor - 40 - wtH + (i * wtH) / 8;
+    const x = room.x + 6 + i * 9;
+    r(ctx, PAD, x, y, 18, wtH / 8 + 2);
+    r(ctx, MAT, x + 14, y, 10, wtH / 8 + 2);
   }
-  // hanging rings pair over the beds
-  for (const rx of [room.x + room.w * 0.36, room.x + room.w * 0.5]) {
-    r(ctx, pal.trim, rx, room.y + 8, 3, room.h * 0.3);
-    ring(ctx, '#ffd166', rx + 1, room.y + 12 + room.h * 0.3, 9, 3);
-  }
-  // bounce-arrows neon sign (up-up-up!)
-  const sgx = room.x + room.w * 0.62;
-  r(ctx, '#14181d', sgx - 10, room.y + 18, 96, 44);
-  for (let a = 0; a < 3; a++) {
-    const ax = sgx + a * 28;
-    const ay = room.y + 48 - a * 8;
-    r(ctx, pal.glow, ax, ay, 18, 5); // chevron arms
-    r(ctx, pal.glow, ax + 3, ay - 5, 12, 5);
-    r(ctx, pal.glow, ax + 6, ay - 10, 6, 5);
-  }
-  halo(ctx, pal.glow, sgx - 14, room.y + 16, 104, 50, 0.14);
-  // trampoline beds: chunky frames, blue mats, spring ticks, pad rings
-  const n = Math.max(2, Math.floor(room.w / 260));
-  const span2 = room.w - 80 - Math.min(200, room.w * 0.24); // leave room for foam pit
+  // trampoline court: beds side-by-side with padded dividers
+  const pitW = Math.min(220, room.w * 0.26);
+  const cx0 = room.x + 96;
+  const cx1 = room.x + room.w - pitW - 30;
+  const n = Math.max(2, Math.round((cx1 - cx0) / 170));
+  const bw = (cx1 - cx0) / n;
+  const bedTop = room.floor - 52;
+  shadow(ctx, cx0 - 8, room.floor, cx1 - cx0 + 16);
+  r(ctx, '#2c3138', cx0 - 8, bedTop + 14, cx1 - cx0 + 16, room.floor - bedTop - 14); // base skirt
+  hl(ctx, cx0 - 8, bedTop + 14, cx1 - cx0 + 16, 3, 0.12);
   for (let i = 0; i < n; i++) {
-    const tw = span2 / n - 24;
-    const tx = room.x + 56 + i * (span2 / n);
-    shadow(ctx, tx, room.floor, tw);
-    r(ctx, pal.trim, tx + 4, room.floor - 30, 8, 30); // legs
-    r(ctx, pal.trim, tx + tw - 12, room.floor - 30, 8, 30);
-    r(ctx, '#2c3138', tx - 4, room.floor - 44, tw + 8, 12); // frame rail
-    r(ctx, '#3a8fd4', tx + 8, room.floor - 40, tw - 16, 8); // mat
-    hl(ctx, tx + 8, room.floor - 40, tw - 16, 3, 0.25);
-    for (let s = tx + 4; s < tx + tw - 6; s += 12) r(ctx, '#eef2f5', s, room.floor - 36, 3, 2); // springs
-    r(ctx, '#e86a5a', tx - 6, room.floor - 48, tw + 12, 6); // safety pad ring
+    const x = cx0 + i * bw;
+    r(ctx, MAT, x + 8, bedTop + 2, bw - 16, 10); // mat (dipped where someone bounced)
+    if (i % 2 === 0) sh(ctx, x + bw * 0.3, bedTop + 8, bw * 0.4, 4, 0.4);
+    for (let s = x + 10; s < x + bw - 12; s += 10) r(ctx, '#9aa5b1', s, bedTop + 2, 4, 3); // springs
+    r(ctx, PAD, x - 8, bedTop - 4, 16, 18); // padded divider
+    hl(ctx, x - 8, bedTop - 4, 16, 4, 0.3);
   }
-  // ball mid-air with motion lines
-  const bx = room.x + room.w * 0.3;
-  disc(ctx, '#e86a5a', bx, room.y + room.h * 0.38, 10);
-  r(ctx, '#ffd166', bx - 10, room.y + room.h * 0.38 - 2, 10, 4);
-  hl(ctx, bx - 4, room.y + room.h * 0.38 + 16, 3, 14, 0.3);
-  hl(ctx, bx + 4, room.y + room.h * 0.38 + 20, 3, 10, 0.3);
-  // foam pit, big enough to actually dive into
-  const fpw = Math.min(200, room.w * 0.24);
-  const fx2 = room.x + room.w - fpw - 14;
-  r(ctx, '#14181d', fx2, room.floor - 44, fpw, 44);
+  r(ctx, PAD, cx1 - 8, bedTop - 4, 16, 18);
+  hl(ctx, cx1 - 8, bedTop - 4, 16, 4, 0.3);
+  // jumpers mid-air above the beds, with bounce lines
+  const shirts = ['#e63946', '#ffd166', '#2a9d4f', '#8e44ad', '#1d6fd8'];
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && rng.chance(0.25)) continue;
+    const jx = cx0 + i * bw + bw / 2 + rng.range(-bw * 0.15, bw * 0.15);
+    const lift = rng.range(0.25, 0.55) * (room.h - 140);
+    const feet = bedTop - lift;
+    figure(ctx, jx, feet, shirts[i % shirts.length], i % 3 === 1 ? 'run' : 'cheer', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
+    ctx.globalAlpha = 0.35;
+    for (let k = 0; k < 3; k++) r(ctx, '#ffffff', jx - 8 + k * 7, feet + 8 + k * 3, 2, 14 - k * 3);
+    ctx.globalAlpha = 1;
+  }
+  // slam-dunk hoop over the last bed
+  const hx = cx1 - bw / 2;
+  const hy = room.y + Math.max(70, room.h * 0.22);
+  r(ctx, '#eef2f5', hx - 34, hy - 46, 68, 46); // backboard
+  r(ctx, '#e63946', hx - 16, hy - 32, 32, 22);
+  r(ctx, '#eef2f5', hx - 12, hy - 28, 24, 14);
+  r(ctx, '#ff7b2e', hx - 18, hy, 36, 4); // rim
+  ctx.globalAlpha = 0.7;
+  for (let k = 0; k < 5; k++) r(ctx, '#eef2f5', hx - 16 + k * 8, hy + 4, 2, 18 - Math.abs(k - 2) * 3); // net
+  ctx.globalAlpha = 1;
+  disc(ctx, '#ff7b2e', hx + 30, hy + 30, 9); // ball on its way
+  r(ctx, '#14181d', hx + 21, hy + 29, 18, 2);
+  // hanging rings
+  for (const rx of [room.x + room.w * 0.28, room.x + room.w * 0.34]) {
+    r(ctx, pal.trim, rx, room.y + 8, 3, room.h * 0.28);
+    ring(ctx, '#ffd166', rx + 1, room.y + 14 + room.h * 0.28, 10, 3);
+  }
+  // foam pit with chunky lit cubes
+  const fx2 = room.x + room.w - pitW - 14;
+  r(ctx, '#14181d', fx2, room.floor - 56, pitW, 56);
   const foam = ['#38e1ff', '#ff8fdc', '#ffd166', '#7fc95c', '#c9a5ff'];
-  for (let i = 0; i < Math.floor(fpw / 4); i++) {
-    r(ctx, foam[rng.int(0, foam.length - 1)], fx2 + 4 + rng.int(0, fpw - 16), room.floor - 40 + rng.int(0, 32), 11, 9);
+  for (let row = 0; row < 4; row++) {
+    for (let fxx = fx2 + 4 + (row % 2) * 8; fxx < fx2 + pitW - 16; fxx += 17) {
+      const c = foam[rng.int(0, foam.length - 1)];
+      const fy = room.floor - 66 + row * 13 + rng.int(-3, 3);
+      r(ctx, c, fxx, fy, 15, 13);
+      hl(ctx, fxx, fy, 15, 4, 0.35);
+    }
   }
-  r(ctx, pal.accent, fx2 - 4, room.floor - 48, fpw + 8, 6); // pit edge pad
+  r(ctx, PAD, fx2 - 6, room.floor - 60, 12, 60); // pit edge pad
+  hl(ctx, fx2 - 6, room.floor - 60, 12, 4, 0.3);
+  // one jumper diving in
+  figure(ctx, fx2 + pitW / 2, room.floor - 120, '#ff8fdc', 'cheer', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
 };
 
 export const nerfP: Painter = (ctx, room, pal, rng) => {
   paddedWalls(ctx, room, pal.trim);
   const ORANGE = '#ff7b2e';
   const BLUE = '#3a8fd4';
-  // angled barricades
-  for (let i = 0; i < Math.max(2, Math.floor(room.w / 220)); i++) {
-    const bx = room.x + 30 + i * 200;
-    const c = i % 2 ? ORANGE : BLUE;
-    r(ctx, c, bx, room.floor - 56, 14, 56);
-    r(ctx, c, bx + 14, room.floor - 40, 44, 40);
-    hl(ctx, bx, room.floor - 56, 14, 6);
-    sh(ctx, bx + 14, room.floor - 12, 44, 12, 0.2);
+  const mid = room.x + room.w / 2;
+  // team-colour wall washes
+  ctx.globalAlpha = 0.1;
+  r(ctx, BLUE, room.x, room.y, room.w / 2, room.h);
+  r(ctx, ORANGE, mid, room.y, room.w / 2, room.h);
+  ctx.globalAlpha = 1;
+  r(ctx, '#eef2f5', mid - 2, room.floor - 6, 4, 6); // centre line
+  // scoreboard: BLUE vs ORANGE with lit score pips
+  const sbW = Math.min(420, room.w * 0.46);
+  const sbx = mid - sbW / 2;
+  const sby = room.y + 20;
+  r(ctx, pal.trim, sbx - 4, sby - 4, sbW + 8, 64);
+  r(ctx, '#14181d', sbx, sby, sbW, 56);
+  pixelText(ctx, BLUE, 'BLUE', sbx + 12, sby + 10, 4);
+  const ow = pixelText(ctx, ORANGE, 'ORANGE', 0, -999, 4);
+  pixelText(ctx, ORANGE, 'ORANGE', sbx + sbW - 12 - ow, sby + 10, 4);
+  for (let i = 0; i < 5; i++) {
+    r(ctx, i < 3 ? BLUE : '#2c3138', sbx + 12 + i * 12, sby + 38, 8, 8);
+    r(ctx, i < 2 ? ORANGE : '#2c3138', sbx + sbW - 20 - i * 12, sby + 38, 8, 8);
+  }
+  r(ctx, '#ff5555', mid - 3, sby + 16, 6, 6);
+  r(ctx, '#ff5555', mid - 3, sby + 30, 6, 6);
+  fx(ctx, { kind: 'blink', x: mid - 3, y: sby + 16, w: 6, h: 20, color: '#ff5555', speed: 1.4 });
+  halo(ctx, '#ffd166', sbx, sby, sbW, 56, 0.08);
+  // team flags at each end
+  for (const [fx0, c, dir] of [[room.x + 18, BLUE, 1], [room.x + room.w - 22, ORANGE, -1]] as const) {
+    r(ctx, pal.trim, fx0, room.y + 40, 4, room.floor - room.y - 40);
+    r(ctx, c, dir === 1 ? fx0 + 4 : fx0 - 40, room.y + 44, 40, 26);
+    r(ctx, '#eef2f5', dir === 1 ? fx0 + 16 : fx0 - 28, room.y + 52, 16, 10);
+  }
+  // sniper tower (blue side): platform, rail, ladder, sniper on top
+  const twx = room.x + 40;
+  const twW = Math.min(150, room.w * 0.16);
+  const twY = room.floor - Math.min(220, room.h * 0.46);
+  r(ctx, '#5a3a22', twx, twY, twW, 12);
+  hl(ctx, twx, twY, twW, 3, 0.25);
+  r(ctx, '#4a2f1b', twx + 6, twY + 12, 10, room.floor - twY - 12);
+  r(ctx, '#4a2f1b', twx + twW - 16, twY + 12, 10, room.floor - twY - 12);
+  for (let ly = twY + 30; ly < room.floor - 8; ly += 22) r(ctx, '#4a2f1b', twx + 16, ly, twW - 32, 5); // cross ladder
+  r(ctx, BLUE, twx, twY - 30, twW, 8); // padded rail
+  r(ctx, BLUE, twx, twY - 30, 6, 30);
+  r(ctx, BLUE, twx + twW - 6, twY - 30, 6, 30);
+  figure(ctx, twx + twW * 0.55, twY, BLUE, 'stand', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
+  blaster(ctx, twx + twW * 0.55 + 6, twY - 34, '#2a6fb0', 1);
+  // foam bunkers across the arena, alternating sides
+  const nb = Math.max(3, Math.floor(room.w / 230));
+  const span = room.w - twW - 120;
+  for (let i = 0; i < nb; i++) {
+    const bw = rng.int(70, 110);
+    const bh = rng.int(70, 120);
+    const bx = twx + twW + 30 + (span * (i + 0.5)) / nb - bw / 2;
+    const team = bx + bw / 2 < mid ? BLUE : ORANGE;
+    // kid crouched behind (drawn first so the bunker hides their legs)
+    if (rng.chance(0.75)) {
+      const behind = team === BLUE ? bx + bw * 0.3 : bx + bw * 0.7;
+      figure(ctx, behind, room.floor - bh + 46, team, 'stand', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
+      blaster(ctx, team === BLUE ? behind + 6 : behind - 6, room.floor - bh + 10, team === BLUE ? '#2a6fb0' : '#d85a1a', team === BLUE ? 1 : -1);
+    }
+    bunker(ctx, bx, room.floor, bw, bh, team, i % 3);
+  }
+  // a runner charging across no-man's-land
+  figure(ctx, mid + 60, room.floor - 4, ORANGE, 'run', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
+  blaster(ctx, mid + 46, room.floor - 44, '#d85a1a', -1);
+  // darts mid-flight with speed streaks
+  for (let i = 0; i < Math.max(4, Math.floor(room.w / 160)); i++) {
+    const dx = room.x + 120 + rng.int(0, room.w - 240);
+    const dy = room.floor - rng.int(70, Math.min(260, room.h - 80));
+    const dir = rng.chance(0.5) ? 1 : -1;
+    r(ctx, ORANGE, dx, dy, 14, 4);
+    r(ctx, '#3aa5c9', dir === 1 ? dx + 14 : dx - 4, dy - 1, 4, 6);
+    ctx.globalAlpha = 0.3;
+    r(ctx, '#ffffff', dir === 1 ? dx - 30 : dx + 16, dy + 1, 28, 2);
+    ctx.globalAlpha = 1;
   }
   // darts stuck to the wall (suction side)
-  for (let i = 0; i < Math.max(4, Math.floor(room.w / 90)); i++) {
-    const dx = room.x + rng.int(16, room.w - 30);
-    const dy = room.y + rng.int(24, room.h * 0.5);
-    r(ctx, ORANGE, dx, dy, 6, 18);
-    disc(ctx, '#3aa5c9', dx + 3, dy, 5); // suction cup
+  for (let i = 0; i < Math.max(4, Math.floor(room.w / 120)); i++) {
+    const dx = room.x + rng.int(60, room.w - 60);
+    const dy = room.y + rng.int(100, room.h * 0.45);
+    r(ctx, ORANGE, dx, dy, 5, 16);
+    disc(ctx, '#3aa5c9', dx + 2, dy, 4);
   }
-  // target rings
-  const tx = room.x + room.w - 70;
-  disc(ctx, '#eef2f5', tx, room.y + 60, 24);
-  disc(ctx, '#e86a5a', tx, room.y + 60, 17);
-  disc(ctx, '#eef2f5', tx, room.y + 60, 10);
-  disc(ctx, '#e86a5a', tx, room.y + 60, 4);
-  // ammo crate overflowing with darts
-  const ax = room.x + room.w * 0.5;
-  shadow(ctx, ax, room.floor, 60);
-  r(ctx, '#3a5f2a', ax, room.floor - 36, 60, 36);
-  hl(ctx, ax, room.floor - 36, 60, 4);
-  for (let i = 0; i < 8; i++) {
-    r(ctx, ORANGE, ax + 4 + rng.int(0, 48), room.floor - 44 + rng.int(0, 8), 5, 12);
+  // target wall (orange end)
+  const tx = room.x + room.w - 90;
+  for (const [ox, oy, rad] of [[0, 110, 26], [-56, 160, 18], [-10, 200, 14]] as const) {
+    const cy = room.y + oy;
+    disc(ctx, '#eef2f5', tx + ox, cy, rad);
+    disc(ctx, '#e63946', tx + ox, cy, rad * 0.7);
+    disc(ctx, '#eef2f5', tx + ox, cy, rad * 0.42);
+    disc(ctx, '#e63946', tx + ox, cy, rad * 0.16);
   }
-  // blaster on a rack + team flag
-  r(ctx, pal.trim, room.x + 14, room.y + room.h * 0.55, 40, 4);
-  r(ctx, BLUE, room.x + 18, room.y + room.h * 0.55 - 14, 26, 12);
-  r(ctx, ORANGE, room.x + 40, room.y + room.h * 0.55 - 10, 12, 5);
-  const fx = room.x + room.w * 0.72;
-  r(ctx, pal.trim, fx, room.floor - 90, 4, 90);
-  r(ctx, ORANGE, fx + 4, room.floor - 90, 34, 20);
+  // ammo crate overflowing with darts + blaster rack
+  const ax = room.x + room.w - 150;
+  shadow(ctx, ax, room.floor, 70);
+  r(ctx, '#3a5f2a', ax, room.floor - 40, 70, 40);
+  hl(ctx, ax, room.floor - 40, 70, 4);
+  r(ctx, '#2a4a1e', ax + 4, room.floor - 30, 62, 4);
+  for (let i = 0; i < 12; i++) r(ctx, i % 3 ? ORANGE : '#3aa5c9', ax + 4 + rng.int(0, 58), room.floor - 50 + rng.int(0, 8), 5, 12);
+  if (room.h > 380) {
+    const rkx = mid - 90;
+    const rky = room.y + 110;
+    r(ctx, pal.furnitureDark, rkx, rky, 180, 70);
+    hl(ctx, rkx, rky, 180, 3, 0.2);
+    for (let i = 0; i < 3; i++) {
+      r(ctx, pal.trim, rkx + 10, rky + 18 + i * 20, 160, 3);
+      blaster(ctx, rkx + 24 + (i % 2) * 70, rky + 6 + i * 20, [BLUE, ORANGE, '#7fc95c'][i], 1);
+    }
+  }
 };
 
 export const junglegymP: Painter = (ctx, room, pal, rng) => {
@@ -569,6 +805,7 @@ export const footballP: Painter = (ctx, room, pal, rng) => {
   // the ball
   disc(ctx, '#8a4b2e', room.x + room.w * 0.55, room.floor - 24, 8);
   r(ctx, '#eef2f5', room.x + room.w * 0.55 - 5, room.floor - 25, 10, 2); // laces
+  stadiumLife(ctx, room, rng, room.floor - 20);
 };
 
 export const soccerP: Painter = (ctx, room, pal, rng) => {
@@ -605,6 +842,7 @@ export const soccerP: Painter = (ctx, room, pal, rng) => {
   scoreboard(ctx, pal, mid - Math.max(60, room.w * 0.07), room.y + 16, Math.max(120, room.w * 0.14));
   floodLight(ctx, room.x + room.w * 0.25, room.y);
   floodLight(ctx, room.x + room.w * 0.75, room.y);
+  stadiumLife(ctx, room, rng, room.floor - 20);
 };
 
 export const basketballP: Painter = (ctx, room, pal, rng) => {
@@ -642,6 +880,7 @@ export const basketballP: Painter = (ctx, room, pal, rng) => {
   scoreboard(ctx, pal, mid - Math.max(60, room.w * 0.07), room.y + 14, Math.max(120, room.w * 0.14));
   floodLight(ctx, room.x + room.w * 0.3, room.y);
   floodLight(ctx, room.x + room.w * 0.7, room.y);
+  stadiumLife(ctx, room, rng, room.floor - 22);
 };
 
 export const baseballP: Painter = (ctx, room, pal, rng) => {
@@ -677,34 +916,81 @@ export const baseballP: Painter = (ctx, room, pal, rng) => {
   scoreboard(ctx, pal, room.x + room.w * 0.5 - Math.max(60, room.w * 0.07), room.y + 16, Math.max(120, room.w * 0.14));
   floodLight(ctx, room.x + room.w * 0.25, room.y);
   floodLight(ctx, room.x + room.w * 0.75, room.y);
+  stadiumLife(ctx, room, rng, room.floor - 20);
 };
 
 export const vrroomP: Painter = (ctx, room, pal, rng) => {
-  // boundary grid glow on the walls
-  ctx.globalAlpha = 0.12;
+  // faint boundary grid on the walls
+  ctx.globalAlpha = 0.08;
   for (let gx = room.x + 20; gx < room.x + room.w - 10; gx += 30) r(ctx, pal.accent, gx, room.y + 10, 2, room.h - 20);
   for (let gy = room.y + 20; gy < room.floor - 10; gy += 30) r(ctx, pal.accent, room.x + 10, gy, room.w - 20, 2);
   ctx.globalAlpha = 1;
-  // play mat
-  r(ctx, pal.accent, room.x + room.w * 0.28, room.floor - 6, room.w * 0.44, 6);
-  hl(ctx, room.x + room.w * 0.28, room.floor - 6, room.w * 0.44, 2, 0.3);
-  // headset on a stand
-  const hx = room.x + 28;
-  r(ctx, pal.trim, hx + 10, room.floor - 56, 5, 56);
-  r(ctx, pal.furnitureDark, hx, room.floor - 70, 26, 16); // headset
-  r(ctx, pal.glow, hx + 3, room.floor - 66, 20, 6); // lens strip
-  halo(ctx, pal.glow, hx - 6, room.floor - 74, 38, 22, 0.2);
-  // floating controllers with motion trails
-  const cxm = room.x + room.w * 0.5;
-  disc(ctx, pal.glow, cxm - 20, room.y + room.h * 0.5, 6);
-  disc(ctx, pal.glow, cxm + 24, room.y + room.h * 0.42, 6);
-  hl(ctx, cxm - 34, room.y + room.h * 0.52, 12, 3, 0.3);
-  hl(ctx, cxm + 32, room.y + room.h * 0.44, 12, 3, 0.3);
-  // wall screen mirroring the game
-  wallScreen(ctx, pal, room.x + room.w - 118, room.y + 22, 96, 60, rng);
-  // ceiling cable to headset zone
-  r(ctx, pal.trim, cxm, room.y, 3, 26);
-  r(ctx, pal.trim, cxm, room.y + 26, 20, 3);
+  // tracking sensors in the top corners
+  for (const sx of [room.x + 10, room.x + room.w - 30]) {
+    r(ctx, pal.furnitureDark, sx, room.y + 8, 20, 12);
+    r(ctx, '#ff5555', sx + 8, room.y + 12, 4, 4);
+    fx(ctx, { kind: 'blink', x: sx + 8, y: room.y + 12, w: 4, h: 4, color: '#ff5555', speed: 0.5 });
+  }
+  // the play zone: glowing floor ring with a soft light column
+  const cx = room.x + room.w * 0.5;
+  const pw = Math.min(220, room.w * 0.4);
+  halo(ctx, pal.accent, cx - pw / 2, room.y + 20, pw, room.floor - room.y - 20, 0.1);
+  r(ctx, pal.accent, cx - pw / 2, room.floor - 6, pw, 6);
+  r(ctx, pal.glow, cx - pw / 2 + 10, room.floor - 4, pw - 20, 2);
+  halo(ctx, pal.glow, cx - pw / 2, room.floor - 18, pw, 20, 0.25);
+  // a player mid-game: headset on, arms out
+  const fy = room.floor - 6;
+  r(ctx, '#2a3a5a', cx - 9, fy - 30, 7, 30); // legs
+  r(ctx, '#2a3a5a', cx + 2, fy - 30, 7, 30);
+  r(ctx, '#e86a5a', cx - 11, fy - 60, 22, 32); // shirt
+  r(ctx, '#e86a5a', cx - 31, fy - 58, 20, 7); // arm out
+  r(ctx, '#e86a5a', cx + 11, fy - 66, 18, 7); // arm up-ish
+  r(ctx, '#f1c27d', cx - 35, fy - 59, 6, 8); // hands
+  r(ctx, '#f1c27d', cx + 28, fy - 67, 6, 8);
+  r(ctx, '#f1c27d', cx - 8, fy - 78, 16, 18); // head
+  r(ctx, '#3a2a1c', cx - 9, fy - 82, 18, 6); // hair
+  r(ctx, pal.furnitureDark, cx - 10, fy - 74, 20, 8); // headset
+  r(ctx, pal.glow, cx - 8, fy - 72, 16, 3);
+  disc(ctx, pal.glow, cx - 36, fy - 56, 4); // controllers
+  disc(ctx, pal.glow, cx + 32, fy - 64, 4);
+  // floating holo panels around the player
+  for (const [ox, oy, w, h] of [[-pw * 0.62, -150, 54, 34], [pw * 0.32, -170, 62, 40], [-pw * 0.2, -200, 46, 26]]) {
+    const x = cx + ox;
+    const y = room.floor + oy;
+    if (y < room.y + 26) continue;
+    ctx.globalAlpha = 0.35;
+    r(ctx, pal.accent, x, y, w, h);
+    ctx.globalAlpha = 0.9;
+    r(ctx, pal.glow, x, y, w, 2);
+    r(ctx, pal.glow, x, y + h - 2, w, 2);
+    r(ctx, pal.glow, x + 6, y + 8, w * 0.5, 3);
+    r(ctx, pal.glow, x + 6, y + 15, w * 0.3, 3);
+    ctx.globalAlpha = 1;
+    halo(ctx, pal.accent, x - 6, y - 6, w + 12, h + 12, 0.1);
+  }
+  // headset charging rack
+  const hx = room.x + 26;
+  r(ctx, pal.furniture, hx, room.floor - 70, 70, 8);
+  r(ctx, pal.furnitureDark, hx + 6, room.floor - 62, 8, 62);
+  r(ctx, pal.furnitureDark, hx + 56, room.floor - 62, 8, 62);
+  for (let k = 0; k < 3; k++) {
+    r(ctx, pal.furnitureDark, hx + 2 + k * 23, room.floor - 86, 20, 14);
+    r(ctx, k === 1 ? '#3dff7a' : pal.glow, hx + 5 + k * 23, room.floor - 82, 14, 4);
+  }
+  r(ctx, pal.furniture, hx, room.floor - 30, 70, 6);
+  for (let k = 0; k < 4; k++) disc(ctx, pal.trim, hx + 10 + k * 16, room.floor - 36, 5); // controllers
+  // right side: motion-sim egg seat (wide rooms) or the spectator screen
+  if (room.w > 600) {
+    const ex = room.x + room.w - 120;
+    shadow(ctx, ex, room.floor, 90);
+    r(ctx, pal.furnitureDark, ex + 36, room.floor - 26, 18, 26);
+    r(ctx, pal.furniture, ex + 10, room.floor - 110, 70, 84); // shell
+    r(ctx, pal.furnitureDark, ex + 18, room.floor - 100, 54, 66);
+    r(ctx, pal.accent, ex + 10, room.floor - 110, 70, 4);
+    r(ctx, '#e8342a', ex + 24, room.floor - 70, 42, 28); // seat
+    halo(ctx, pal.accent, ex, room.floor - 120, 90, 100, 0.08);
+  }
+  wallScreen(ctx, pal, room.x + room.w - (room.w > 600 ? 240 : 118), room.y + 26, 96, 58, rng);
 };
 
 export const gamingdenP: Painter = (ctx, room, pal, rng) => {
@@ -737,8 +1023,27 @@ export const gamingdenP: Painter = (ctx, room, pal, rng) => {
   r(ctx, '#e8342a', gx + 2, room.floor - 30, 38, 10);
   r(ctx, pal.furnitureDark, gx + 18, room.floor - 20, 6, 14);
   r(ctx, pal.furnitureDark, gx + 6, room.floor - 6, 30, 4);
+  // games shelf + neon controller sign over the desk
+  shelf(ctx, pal, dx, room.floor - 140, 118, 1, rng);
+  const ngx = dx + 150;
+  ctx.globalAlpha = 0.95;
+  r(ctx, pal.accent, ngx, room.y + 30, 44, 4);
+  r(ctx, pal.accent, ngx, room.y + 30, 4, 20);
+  r(ctx, pal.accent, ngx + 40, room.y + 30, 4, 20);
+  r(ctx, pal.accent, ngx, room.y + 46, 44, 4);
+  r(ctx, pal.glow, ngx + 10, room.y + 38, 8, 3);
+  r(ctx, pal.glow, ngx + 13, room.y + 35, 2, 9);
+  ctx.globalAlpha = 1;
+  halo(ctx, pal.accent, ngx - 10, room.y + 22, 64, 36, 0.2);
   // TV + console corner
-  if (room.w > 500) {
+  if (room.w > 440) {
+    // beanbag in front of the TV
+    const bbx = room.x + room.w - 190;
+    shadow(ctx, bbx, room.floor, 56);
+    r(ctx, pal.accent, bbx + 4, room.floor - 34, 48, 34);
+    r(ctx, pal.accent, bbx + 10, room.floor - 44, 36, 12);
+    sh(ctx, bbx + 4, room.floor - 12, 48, 12, 0.25);
+    hl(ctx, bbx + 14, room.floor - 42, 16, 4, 0.3);
     const tx = room.x + room.w - 150;
     wallScreen(ctx, pal, tx, room.y + 30, 120, 66, rng);
     r(ctx, pal.furniture, tx + 10, room.floor - 30, 100, 6);
@@ -823,43 +1128,85 @@ export const dinoexhibitP: Painter = (ctx, room, pal) => {
   sh(ctx, room.x + room.w - 52, room.floor - 30, 18, 2, 0.4);
 };
 
+/** Upright arcade cabinet: side art, glowing marquee, screen with sprites,
+ * protruding control deck, coin door. */
+function cabinet(ctx: Ctx, pal: { trim: string; glow: string; furnitureDark: string }, x: number, floor: number, body: string, glowC: string, rng: Rng) {
+  const w = 60;
+  const h = 128;
+  shadow(ctx, x, floor, w);
+  r(ctx, body, x, floor - h, w, h);
+  r(ctx, '#14181d', x + 6, floor - h + 4, w - 12, h - 8);
+  r(ctx, glowC, x + 4, floor - h + 4, w - 8, 14); // marquee
+  r(ctx, '#ffffff', x + 14, floor - h + 9, w - 28, 3);
+  halo(ctx, glowC, x - 4, floor - h - 8, w + 8, 28, 0.2);
+  r(ctx, '#0d1117', x + 10, floor - h + 24, w - 20, 38); // screen
+  for (let k = 0; k < 3; k++) r(ctx, [pal.glow, glowC, '#ffd166'][k], x + 14 + rng.int(0, 24), floor - h + 28 + k * 11, rng.int(5, 12), 5);
+  fx(ctx, { kind: 'flicker', x: x + 10, y: floor - h + 24, w: w - 20, h: 38, color: pal.glow });
+  r(ctx, body, x - 2, floor - h + 66, w + 4, 16); // control deck
+  r(ctx, pal.trim, x - 2, floor - h + 66, w + 4, 3);
+  disc(ctx, '#e8342a', x + 14, floor - h + 70, 4); // joystick ball
+  r(ctx, '#14181d', x + 13, floor - h + 72, 2, 6);
+  disc(ctx, '#ffd166', x + 32, floor - h + 75, 3);
+  disc(ctx, '#38e1ff', x + 42, floor - h + 75, 3);
+  r(ctx, pal.furnitureDark, x + 20, floor - 40, 20, 26); // coin door
+  r(ctx, '#ffd166', x + 26, floor - 34, 8, 3);
+  r(ctx, glowC, x, floor - h + 20, 3, h - 30); // side trim light
+}
+
 export const arcadeP: Painter = (ctx, room, pal, rng) => {
   // patterned carpet
   r(ctx, '#2a1e4a', room.x, room.floor - 10, room.w, 10);
   for (let i = 0; i < Math.floor(room.w / 24); i++) {
     r(ctx, ['#38e1ff', '#ff8fdc', '#ffd166'][rng.int(0, 2)], room.x + 6 + i * 24, room.floor - 8 + (i % 2) * 3, 5, 3);
   }
+  // neon ARCADE sign: chunky glowing block letters
+  const nx = room.x + room.w * 0.36;
+  const ny = room.y + 22;
+  const tw = pixelText(ctx, '#ff8fdc', 'ARCADE', nx, ny, 5);
+  pixelText(ctx, '#ffd6f2', 'ARCADE', nx + 1, ny + 1, 2); // hot core shimmer
+  halo(ctx, '#ff8fdc', nx - 12, ny - 10, tw + 24, 45, 0.22);
   // claw machine
   const cx = room.x + 14;
   shadow(ctx, cx, room.floor, 62);
-  r(ctx, '#e8342a', cx, room.floor - 118, 62, 118);
-  r(ctx, '#bfe3f0', cx + 6, room.floor - 106, 50, 62); // glass
-  hl(ctx, cx + 8, room.floor - 104, 8, 58, 0.4);
-  fx(ctx, { kind: 'sparkle', x: cx + 6, y: room.floor - 106, w: 50, h: 62, color: '#ffffff', n: 4, speed: 0.8 });
+  r(ctx, '#e8342a', cx, room.floor - 128, 62, 128);
+  r(ctx, '#ffd166', cx, room.floor - 128, 62, 10);
+  r(ctx, '#bfe3f0', cx + 6, room.floor - 114, 50, 66); // glass
+  hl(ctx, cx + 8, room.floor - 112, 8, 62, 0.4);
+  fx(ctx, { kind: 'sparkle', x: cx + 6, y: room.floor - 114, w: 50, h: 66, color: '#ffffff', n: 4, speed: 0.8 });
   for (let i = 0; i < 4; i++) {
-    disc(ctx, ['#ff8fdc', '#7fc95c', '#ffd166', '#38e1ff'][i], cx + 14 + i * 11, room.floor - 52, 6); // plushies
+    disc(ctx, ['#ff8fdc', '#7fc95c', '#ffd166', '#38e1ff'][i], cx + 14 + i * 11, room.floor - 56, 6); // plushies
+    disc(ctx, ['#38e1ff', '#ffd166', '#ff8fdc', '#7fc95c'][i], cx + 18 + i * 10, room.floor - 64, 5);
   }
-  r(ctx, pal.trim, cx + 28, room.floor - 106, 2, 26); // claw cable
-  r(ctx, pal.trim, cx + 24, room.floor - 80, 10, 6); // claw
-  r(ctx, '#ffd166', cx + 22, room.floor - 36, 18, 8); // prize chute
+  r(ctx, pal.trim, cx + 28, room.floor - 114, 2, 26); // claw cable
+  r(ctx, pal.trim, cx + 24, room.floor - 88, 10, 6); // claw
+  r(ctx, '#ffd166', cx + 22, room.floor - 38, 18, 8); // prize chute
+  // a row of upright cabinets
+  const counterW = 96;
+  const free = room.w - 96 - counterW - 150;
+  const n = Math.max(2, Math.min(5, Math.floor(free / 72)));
+  const bodies = [pal.furnitureDark, '#2a3a8c', '#8c2a5a', '#2a6a4a', '#5a2a8c'];
+  const glows = ['#38e1ff', '#ffd166', '#ff8fdc', '#7fc95c', '#c9a5ff'];
+  for (let i = 0; i < n; i++) cabinet(ctx, pal, room.x + 96 + i * 72, room.floor - 10, bodies[i % 5], glows[(i + 1) % 5], rng);
   // skee-ball lane
-  const sx = room.x + room.w * 0.42;
-  r(ctx, '#c9762e', sx, room.floor - 20, 90, 8); // lane flat
-  for (let i = 0; i < 5; i++) r(ctx, '#c9762e', sx + 50 + i * 8, room.floor - 24 - i * 5, 10, 6); // ramp
-  r(ctx, '#14181d', sx + 84, room.floor - 66, 34, 44); // target board
-  ring(ctx, '#ffd166', sx + 101, room.floor - 50, 10, 2);
-  ring(ctx, '#ff8fdc', sx + 101, room.floor - 50, 5, 2);
-  disc(ctx, '#eef2f5', sx + 20, room.floor - 24, 5); // ball
+  const sx = room.x + 96 + n * 72 + 10;
+  r(ctx, '#c9762e', sx, room.floor - 30, 90, 10); // lane flat
+  r(ctx, '#8a5a2a', sx, room.floor - 20, 90, 10);
+  for (let i = 0; i < 5; i++) r(ctx, '#c9762e', sx + 50 + i * 8, room.floor - 34 - i * 6, 10, 6); // ramp
+  r(ctx, '#14181d', sx + 84, room.floor - 90, 40, 58); // target board
+  ring(ctx, '#ffd166', sx + 104, room.floor - 64, 12, 2);
+  ring(ctx, '#ff8fdc', sx + 104, room.floor - 64, 6, 2);
+  r(ctx, '#ffd166', sx + 88, room.floor - 86, 32, 6); // score lights
+  disc(ctx, '#eef2f5', sx + 20, room.floor - 34, 5); // ball
   // ticket counter with prizes
-  const tx = room.x + room.w - 96;
-  r(ctx, pal.furniture, tx, room.floor - 54, 80, 10);
-  r(ctx, pal.furnitureDark, tx, room.floor - 44, 80, 44);
-  shelf(ctx, pal, tx - 4, room.y + 20, 84, 1, rng);
-  // ticket stream
+  const tx = room.x + room.w - counterW - 16;
+  r(ctx, pal.furniture, tx, room.floor - 62, counterW, 10);
+  r(ctx, pal.furnitureDark, tx, room.floor - 52, counterW, 42);
+  r(ctx, '#bfe3f0', tx + 6, room.floor - 48, counterW - 12, 20); // display glass
+  for (let k = 0; k < 5; k++) disc(ctx, ['#ff8fdc', '#ffd166', '#7fc95c', '#38e1ff', '#e8342a'][k], tx + 14 + k * 17, room.floor - 38, 5);
+  shelf(ctx, pal, tx - 4, room.y + 40, counterW + 8, 1, rng);
   ctx.globalAlpha = 0.9;
-  for (let i = 0; i < 6; i++) r(ctx, '#ffd166', tx + 20 + i * 6, room.floor - 40 + (i % 2) * 4, 6, 4);
+  for (let i = 0; i < 6; i++) r(ctx, '#ffd166', tx + 20 + i * 6, room.floor - 70 + (i % 2) * 4, 6, 4); // ticket stream
   ctx.globalAlpha = 1;
-  halo(ctx, '#ff8fdc', room.x + room.w * 0.4, room.y + 6, room.w * 0.3, 10, 0.2); // neon wash
 };
 
 export const aquariumP: Painter = (ctx, room, pal, rng) => {
@@ -915,56 +1262,130 @@ export const aquariumP: Painter = (ctx, room, pal, rng) => {
   r(ctx, pal.furnitureDark, room.x + room.w * 0.66, room.floor - 16, 8, 16);
 };
 
-export const petstoreP: Painter = (ctx, room, pal) => {
-  // kennel wall: 2x2 windows with animal faces
-  const kx = room.x + 12;
+export const petstoreP: Painter = (ctx, room, pal, rng) => {
+  // PETS sign
+  const sx = room.x + room.w * 0.42;
+  r(ctx, '#14181d', sx - 8, room.y + 14, 76, 32);
+  pixelText(ctx, '#7fc95c', 'PETS', sx, room.y + 20, 4);
+  halo(ctx, '#7fc95c', sx - 10, room.y + 12, 80, 36, 0.14);
+  // kennel wall: 2 rows of windows with puppies / kittens / bunnies
+  const kw = 58;
+  const kh = Math.min(56, (room.floor - room.y - 70) / 2);
+  const cols = room.w > 600 ? 3 : 2;
+  const animals = ['#a8763e', '#8a99a8', '#eef2f5', '#d9a066', '#5a4a3a', '#c9a5ff'];
   for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 2; col++) {
-      const wx = kx + col * 62;
-      const wy = room.y + 26 + row * 58;
-      r(ctx, pal.trim, wx - 3, wy - 3, 58, 54);
-      r(ctx, '#1c2733', wx, wy, 52, 48);
-      const isDog = (row + col) % 2 === 0;
-      const fc = isDog ? '#a8763e' : '#8a99a8';
-      disc(ctx, fc, wx + 26, wy + 26, 13); // head
-      if (isDog) {
-        r(ctx, fc, wx + 10, wy + 12, 8, 14); // floppy ears
-        r(ctx, fc, wx + 34, wy + 12, 8, 14);
+    for (let col = 0; col < cols; col++) {
+      const wx = room.x + 14 + col * (kw + 8);
+      const wy = room.y + 18 + row * (kh + 10);
+      r(ctx, pal.trim, wx - 3, wy - 3, kw + 6, kh + 6);
+      r(ctx, '#2a3a48', wx, wy, kw, kh);
+      r(ctx, '#e8c46f', wx, wy + kh - 8, kw, 8); // straw
+      const kind = (row * cols + col) % 3; // 0 dog, 1 cat, 2 bunny
+      const fc = animals[(row * 3 + col * 2) % animals.length];
+      const ax = wx + kw / 2;
+      const ay = wy + kh - 22;
+      disc(ctx, fc, ax, ay + 6, 11); // body
+      disc(ctx, fc, ax, ay - 6, 10); // head
+      if (kind === 0) {
+        r(ctx, shadeHex(fc), ax - 13, ay - 12, 6, 14);
+        r(ctx, shadeHex(fc), ax + 7, ay - 12, 6, 14);
+        r(ctx, '#e86a5a', ax - 2, ay + 2, 4, 4); // tongue
+      } else if (kind === 1) {
+        r(ctx, fc, ax - 10, ay - 20, 6, 8);
+        r(ctx, fc, ax + 4, ay - 20, 6, 8);
+        r(ctx, fc, ax + 12, ay + 2, 10, 4); // tail
       } else {
-        r(ctx, fc, wx + 12, wy + 8, 8, 10); // pointy ears
-        r(ctx, fc, wx + 32, wy + 8, 8, 10);
+        r(ctx, fc, ax - 6, ay - 30, 5, 16);
+        r(ctx, fc, ax + 2, ay - 30, 5, 16);
+        r(ctx, '#ff8fdc', ax - 5, ay - 27, 3, 10);
       }
-      r(ctx, '#14181d', wx + 20, wy + 22, 3, 3); // eyes
-      r(ctx, '#14181d', wx + 30, wy + 22, 3, 3);
-      disc(ctx, '#14181d', wx + 26, wy + 30, 2); // nose
-      ctx.globalAlpha = 0.5;
-      for (let b = 0; b < 4; b++) r(ctx, pal.trim, wx + 6 + b * 12, wy, 2, 48); // bars
+      r(ctx, '#14181d', ax - 5, ay - 8, 3, 3);
+      r(ctx, '#14181d', ax + 3, ay - 8, 3, 3);
+      disc(ctx, '#14181d', ax, ay - 2, 2);
+      ctx.globalAlpha = 0.45;
+      for (let b = 0; b < 5; b++) r(ctx, pal.trim, wx + 5 + b * 12, wy, 2, kh);
       ctx.globalAlpha = 1;
+      r(ctx, '#eef2f5', wx + kw - 18, wy + 4, 14, 8); // name tag
     }
   }
-  // fish tank on a stand + bird cage
-  const ftx = room.x + room.w - 110;
-  r(ctx, pal.furniture, ftx, room.floor - 40, 60, 40);
-  r(ctx, '#1e5a7a', ftx + 4, room.floor - 74, 52, 34);
-  r(ctx, '#ffd166', ftx + 14, room.floor - 62, 10, 6); // fish
-  r(ctx, '#38e1ff', ftx + 34, room.floor - 56, 10, 6);
-  hl(ctx, ftx + 8, room.floor - 72, 6, 30, 0.3);
-  const bcx = room.x + room.w - 34;
-  r(ctx, pal.trim, bcx + 8, room.y + 10, 3, 12);
-  r(ctx, pal.trim, bcx - 2, room.y + 22, 24, 34); // cage
-  ctx.globalAlpha = 0.5;
-  for (let b = 0; b < 4; b++) r(ctx, '#0d1117', bcx + 2 + b * 5, room.y + 24, 2, 30);
-  ctx.globalAlpha = 1;
-  disc(ctx, '#7fc95c', bcx + 10, room.y + 40, 6); // bird
-  r(ctx, '#ffd166', bcx + 15, room.y + 39, 5, 3); // beak
-  // food bags + paw prints
-  for (let i = 0; i < 3; i++) {
-    r(ctx, ['#e86a5a', '#7fc95c', '#ffd166'][i], room.x + room.w * 0.52 + i * 22, room.floor - 34 + i * 4, 20, 34 - i * 4);
+  // shop counter with register + shopkeeper
+  const cw = Math.min(150, room.w * 0.24);
+  const cx = room.x + 14 + cols * (kw + 8) + 30;
+  figure(ctx, cx + cw * 0.6, room.floor - 36, '#2a9d4f', 'stand', SKINS[rng.int(0, 3)], HAIRS[rng.int(0, 3)]);
+  r(ctx, '#eef2f5', cx + cw * 0.6 - 8, room.floor - 70, 17, 8); // apron bib
+  shadow(ctx, cx, room.floor, cw);
+  r(ctx, pal.furniture, cx, room.floor - 48, cw, 48);
+  r(ctx, pal.trim, cx - 4, room.floor - 52, cw + 8, 6);
+  hl(ctx, cx - 4, room.floor - 52, cw + 8, 2, 0.3);
+  r(ctx, pal.furnitureDark, cx + 10, room.floor - 40, cw - 20, 30); // front panel
+  disc(ctx, '#7fc95c', cx + cw / 2, room.floor - 25, 9); // paw logo
+  r(ctx, '#2c3138', cx + 8, room.floor - 70, 30, 18); // register
+  r(ctx, '#7fc95c', cx + 12, room.floor - 67, 14, 5);
+  r(ctx, '#ffd166', cx + cw - 30, room.floor - 62, 18, 10); // treat jar
+  r(ctx, '#bfe3f0', cx + cw - 32, room.floor - 72, 22, 12);
+  // hamster habitat with tubes (wider shops)
+  if (room.w > 600) {
+    const hx = cx + cw + 30;
+    r(ctx, pal.furnitureDark, hx - 4, room.floor - 44, 120, 44);
+    r(ctx, '#bfe3f0', hx, room.floor - 92, 52, 48);
+    r(ctx, '#bfe3f0', hx + 60, room.floor - 84, 52, 40);
+    r(ctx, '#e8c46f', hx, room.floor - 54, 52, 10);
+    r(ctx, '#e8c46f', hx + 60, room.floor - 54, 52, 10);
+    r(ctx, '#ffd166', hx + 50, room.floor - 110, 8, 30); // tube
+    r(ctx, '#ffd166', hx + 26, room.floor - 114, 32, 8);
+    r(ctx, '#ffd166', hx + 50, room.floor - 110, 30, 8);
+    ring(ctx, '#e86a5a', hx + 20, room.floor - 72, 12, 3); // wheel
+    disc(ctx, '#d9a066', hx + 84, room.floor - 60, 6); // hamster
+    hl(ctx, hx + 2, room.floor - 90, 6, 40, 0.35);
   }
-  ctx.globalAlpha = 0.3;
-  for (let i = 0; i < 5; i++) disc(ctx, '#14181d', room.x + 30 + i * 40, room.floor - 5, 3);
+  // fish tank on a stand
+  const ftw = Math.min(100, room.w * 0.18);
+  const ftx = room.x + room.w - ftw - 50;
+  r(ctx, pal.furniture, ftx, room.floor - 40, ftw, 40);
+  r(ctx, pal.furnitureDark, ftx + 6, room.floor - 32, ftw - 12, 24);
+  r(ctx, '#2c3138', ftx - 2, room.floor - 98, ftw + 4, 6);
+  r(ctx, '#2e7fa8', ftx, room.floor - 92, ftw, 52);
+  r(ctx, '#e8c46f', ftx, room.floor - 46, ftw, 6); // sand
+  for (let i = 0; i < 3; i++) r(ctx, '#2a9d4f', ftx + 10 + i * (ftw / 3), room.floor - 70 + i * 4, 4, 26 - i * 4); // weed
+  r(ctx, '#ff7b2e', ftx + ftw * 0.3, room.floor - 76, 12, 7); // fish
+  r(ctx, '#ff7b2e', ftx + ftw * 0.3 + 12, room.floor - 78, 4, 11);
+  r(ctx, '#ffd166', ftx + ftw * 0.6, room.floor - 62, 10, 6);
+  r(ctx, '#ff8fdc', ftx + ftw * 0.15, room.floor - 58, 8, 5);
+  hl(ctx, ftx + 4, room.floor - 90, 6, 40, 0.35);
+  halo(ctx, '#7fd3f0', ftx - 4, room.floor - 96, ftw + 8, 56, 0.1);
+  fx(ctx, { kind: 'bubble', x: ftx + ftw * 0.75, y: room.floor - 88, w: 10, h: 40, color: '#dff3ff', n: 2, speed: 0.8 });
+  // bird cage hanging top right
+  const bcx = room.x + room.w - 40;
+  r(ctx, pal.trim, bcx + 9, room.y + 8, 3, 14);
+  r(ctx, pal.trim, bcx - 4, room.y + 22, 30, 4);
+  r(ctx, pal.trim, bcx - 4, room.y + 62, 30, 4);
+  ctx.globalAlpha = 0.7;
+  for (let b = 0; b < 6; b++) r(ctx, pal.trim, bcx - 4 + b * 5, room.y + 26, 2, 36);
   ctx.globalAlpha = 1;
+  disc(ctx, '#7fc95c', bcx + 10, room.y + 46, 7);
+  r(ctx, '#ffd166', bcx + 16, room.y + 45, 5, 3);
+  r(ctx, '#e63946', bcx + 6, room.y + 38, 6, 4); // crest
+  // food bags + a loose puppy with a ball
+  const bagX = Math.max(ftx - 80, cx + cw + 14 + (room.w > 600 ? 150 : 0));
+  for (let i = 0; i < 3 && bagX + 66 < ftx; i++) {
+    const fbx = bagX + i * 22;
+    r(ctx, ['#e86a5a', '#7fc95c', '#ffd166'][i], fbx, room.floor - 38 + i * 4, 20, 38 - i * 4);
+    r(ctx, '#eef2f5', fbx + 4, room.floor - 28 + i * 4, 12, 8);
+  }
+  const px = room.x + 30;
+  disc(ctx, '#d9a066', px + 20, room.floor - 12, 10);
+  disc(ctx, '#d9a066', px + 6, room.floor - 20, 8);
+  r(ctx, '#a8763e', px - 2, room.floor - 26, 5, 10);
+  r(ctx, '#14181d', px + 4, room.floor - 22, 2, 2);
+  r(ctx, '#d9a066', px + 28, room.floor - 18, 8, 3); // wagging tail
+  disc(ctx, '#e63946', px + 50, room.floor - 6, 5); // ball
 };
+
+function shadeHex(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.round(v * 0.72).toString(16).padStart(2, '0');
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
 
 export const dojoP: Painter = (ctx, room, pal) => {
   // tatami mat floor

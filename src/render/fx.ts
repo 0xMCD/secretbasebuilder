@@ -61,6 +61,42 @@ export function fx(ctx: CanvasRenderingContext2D, hint: FxHint): void {
   });
 }
 
+// --- soft glow blobs ---
+
+const blobs = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A soft radial blob in `color` (cached per colour). Stretched over a halo's
+ * rect it reads as light, not a box — used for painted halos and for the
+ * runtime glow breathing alike.
+ */
+export function softBlob(color: string): HTMLCanvasElement {
+  let b = blobs.get(color);
+  if (!b) {
+    b = document.createElement('canvas');
+    b.width = b.height = 64;
+    const x = b.getContext('2d')!;
+    // solid colour; the alpha channel below does all the softening
+    x.fillStyle = color;
+    x.fillRect(0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64);
+    for (let i = 0; i < 64 * 64; i++) {
+      const px = i % 64 - 31.5;
+      const py = Math.floor(i / 64) - 31.5;
+      const r = Math.min(1, Math.hypot(px, py) / 32);
+      d.data[i * 4 + 3] = Math.round(255 * Math.pow(1 - r, 1.6));
+    }
+    x.putImageData(d, 0, 0);
+    blobs.set(color, b);
+  }
+  return b;
+}
+
+/** Halo rect → the blob covers it with soft margins (1.5× each way). */
+export function drawSoftGlow(c: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
+  c.drawImage(softBlob(color), x - w * 0.25, y - h * 0.25, w * 1.5, h * 1.5);
+}
+
 // --- replay (render time) ---
 
 /** Deterministic per-placement seed so copies animate out of phase. */
@@ -101,9 +137,8 @@ export function drawFx(
       case 'glow': {
         // gentle breathe on top of the painted halo
         const base = h.a ?? 0.14;
-        c.globalAlpha = base * 0.5 * (1 + Math.sin(t * 1.7 * sp + phase + hi * 1.3));
-        c.fillStyle = h.color;
-        c.fillRect(x, y, h.w, h.h);
+        c.globalAlpha = base * 0.9 * (1 + Math.sin(t * 1.7 * sp + phase + hi * 1.3));
+        drawSoftGlow(c, h.color, x, y, h.w, h.h);
         break;
       }
       case 'blink': {

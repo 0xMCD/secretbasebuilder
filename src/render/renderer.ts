@@ -12,7 +12,9 @@ import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalo
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
 import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './camera';
-import { getSprite, initSprites, spriteCacheStats, variantForId } from './sprites';
+import {
+  beginSpriteBudget, endSpriteBudget, getSprite, getSpriteBudgeted, initSprites, spriteCacheStats, variantForId,
+} from './sprites';
 import { drawDayNight, drawEnvironment, drawWeather, glowAmount } from './environment';
 import { drawExcavation, drawNightGlow } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
@@ -294,6 +296,7 @@ function draw(): void {
 
   diffPlacements(state.placements, env, now);
   stepCameraAnim(now);
+  beginSpriteBudget(SPRITE_BUDGET_MS);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.imageSmoothingEnabled = false;
@@ -352,16 +355,24 @@ function draw(): void {
   drawEntranceShaft(c, roomPlacements); // hatch → first room below it
   drawNightGlow(c, visibleRooms, glowAmount(env, t));
 
+  // Zoomed out, sprites (256px/cell) shrink a lot: filter them so fine
+  // detail averages out instead of shimmering pixel-by-pixel.
+  const smooth = SMOOTH_SPRITES && cam.zoom < 0.95;
+  c.imageSmoothingEnabled = smooth;
+  if (smooth) c.imageSmoothingQuality = 'medium';
   for (const p of visibleRooms) drawPlacementSprite(c, p, now);
   drawConnectors(c, roomPlacements);
   drawEntranceOpening(c, roomPlacements);
   for (const p of decorPlacements) if (visible(p)) drawPlacementSprite(c, p, now);
+  c.imageSmoothingEnabled = false;
   // Ambient animation: replay each sprite's cached fx hints (screens flicker,
   // water shimmers, glows breathe) — see render/fx.ts.
   for (const p of livePlacements) {
     if (!visible(p)) continue;
     const def = getDef(p.defId)!;
-    const { fx } = getSprite(def, p.theme, variantForId(p.id));
+    const sprite = getSpriteBudgeted(def, p.theme, variantForId(p.id));
+    if (!sprite) continue;
+    const { fx } = sprite;
     if (fx.length > 0) drawFx(c, fx, p.x * ART_CELL, p.y * ART_CELL, t, fxSeed(p.id));
   }
   drawPuffs(c, now); // landing dust + removal poofs
@@ -386,17 +397,38 @@ function draw(): void {
   });
   c.restore();
 
+  endSpriteBudget();
+
   // --- screen space ---
   if (state.placements.length === 0) drawFirstRoomTarget(c, cam, t);
   drawSelection(c, cam);
   if (state.overlayOn) drawLabels(c, cam);
 }
 
+const SMOOTH_SPRITES = !location.search.includes('nosmooth');
+
+/** Time each frame may spend generating new sprites (they're cached after). */
+const SPRITE_BUDGET_MS = 12;
+
 /** One placement sprite, with the landing "pop" animation for new arrivals. */
 function drawPlacementSprite(c: CanvasRenderingContext2D, p: Placement, now: number): void {
   const def = getDef(p.defId);
   if (!def) return;
-  const img = getSprite(def, p.theme, variantForId(p.id)).image;
+  const sprite = getSpriteBudgeted(def, p.theme, variantForId(p.id));
+  if (!sprite) {
+    // not generated yet (budget spent this frame): a plain stand-in shell
+    const pal = getTheme(p.theme)!.palette;
+    const x = p.x * ART_CELL;
+    const y = p.y * ART_CELL;
+    c.fillStyle = pal.wall;
+    c.fillRect(x, y, def.w * ART_CELL, def.h * ART_CELL);
+    c.fillStyle = pal.roomBg;
+    c.fillRect(x + 16, y + 16, def.w * ART_CELL - 32, def.h * ART_CELL - 64);
+    c.fillStyle = pal.floor;
+    c.fillRect(x + 16, y + def.h * ART_CELL - 48, def.w * ART_CELL - 32, 32);
+    return;
+  }
+  const img = sprite.image;
   const pop = pops.get(p.id);
   if (pop !== undefined) {
     const e = (now - pop) / POP_MS;
