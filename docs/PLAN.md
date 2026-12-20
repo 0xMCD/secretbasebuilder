@@ -225,10 +225,20 @@ saves, challenges) stays untouched.
   pop inside the building's front door for a few seconds, and come back
   down (errand weights retuned so this is visible within a minute; verified
   via `?perf` `window.__agents()` sampling).
-- [ ] **V3 Feel** — procedural WebAudio sound (placement thunk, footsteps,
-  elevator ding, reaction sounds) with a mute toggle; juice (landing dust
-  puff + tiny shake, invalid-spot wobble, removal poof); bigger residents
-  with a 2-frame walk and outlines.
+- [x] **V3 Feel** — `src/audio/sound.ts`: every sound synthesized with
+  WebAudio oscillators + filtered noise (no files): landing thud, move,
+  removal puff, gentle "nope", tap, elevator ding (on arrival, in view
+  only), soft footsteps (only when zoomed in on visible walkers), rocket
+  countdown + roar + steam hiss, a disco loop (kick/hat/bass/stabs) for
+  the party, aquarium bubbles, trampoline boings, challenge fanfare.
+  Context unlocks on the first gesture; 🔊/🔇 toggle persisted. Juice
+  (`render/juice.ts`), driven by a per-frame placement diff in the
+  renderer (bulk loads/undo of >3 changes and the first second stay
+  quiet): landing dust + pop + tiny camera shake, move dust, removal poof
+  with sparkles, a red wobbling ghost + "nope" where a drop didn't fit.
+  Residents 25% bigger with a dark outline, two-frame walk/climb (planted
+  + swung legs, swinging arms), shoes, hands, rosy cheeks. Verified by
+  counting synthesized voices in-page (mute → zero) + mid-effect shots.
 - [ ] **V4 Controls & UI** — placement by tap-tap OR drag (both always
   work); top bar consolidated (Save/Load/Share/Photo menu, no wrapping at
   laptop widths); camera: fit-whole-base button, double-tap zoom to a room,

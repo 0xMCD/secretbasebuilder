@@ -15,6 +15,8 @@ import { placeModule } from '../core/actions';
 import { screenToCell } from '../render/camera';
 import { getCamera, setGhost } from '../render/renderer';
 import { getThumbnailURL } from '../render/sprites';
+import { reject } from '../render/juice';
+import { sfx, unlockAudio } from '../audio/sound';
 
 export function beginCatalogDrag(
   defId: DefId,
@@ -25,6 +27,7 @@ export function beginCatalogDrag(
   const def = getDef(defId);
   if (!def) return;
   e.preventDefault();
+  unlockAudio();
 
   // Floating preview that follows the pointer until it's over the canvas.
   const preview = document.createElement('img');
@@ -67,7 +70,12 @@ export function beginCatalogDrag(
   const onUp = (ev: PointerEvent) => {
     const cell = cellFor(ev);
     cleanup();
-    if (cell) placeModule(defId, theme, cell[0], cell[1]); // no-op if invalid spot
+    // Placing plays its own landing effects (the renderer sees the new room);
+    // a drop that doesn't fit wobbles red with a gentle "nope".
+    if (cell && !placeModule(defId, theme, cell[0], cell[1])) {
+      reject(defId, theme, cell[0], cell[1]);
+      sfx.invalid();
+    }
   };
 
   /** Browser took the gesture over (e.g. the list started scrolling). */

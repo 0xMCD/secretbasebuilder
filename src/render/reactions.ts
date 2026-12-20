@@ -12,6 +12,7 @@ import { ART_CELL, placementRect } from '../core/grid';
 import { getDef } from '../core/catalog';
 import type { Placement } from '../core/types';
 import { startParty } from './agents';
+import { sfx } from '../audio/sound';
 
 interface Reaction {
   kind: string;
@@ -51,6 +52,20 @@ export function triggerReaction(p: Placement | undefined): boolean {
     start: performance.now(),
   });
   if (def.kind === 'discoball') startParty(DURATIONS.discoball / 1000);
+  switch (def.kind) {
+    case 'silo':
+      sfx.rocket();
+      break;
+    case 'discoball':
+      sfx.disco(DURATIONS.discoball / 1000);
+      break;
+    case 'aquarium':
+      sfx.bubbles();
+      break;
+    case 'trampoline':
+      sfx.boing();
+      break;
+  }
   return true;
 }
 

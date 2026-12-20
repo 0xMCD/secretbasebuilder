@@ -14,6 +14,7 @@ import { getDef } from '../core/catalog';
 import type { EnvironmentDef, Placement } from '../core/types';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
+import { sfx } from '../audio/sound';
 
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor
 const WALK_SPEED = 110; // world px/s
@@ -40,6 +41,8 @@ interface RoomNode {
   hatches: Hatch[];
   /** Surface only: x of the building's front door residents can go inside. */
   houseDoor?: number;
+  /** Module kind (or 'surface') — elevators ding when someone arrives. */
+  kind: string;
 }
 
 interface Agent {
@@ -92,6 +95,7 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
       floorY: (rect.y + rect.h) * ART_CELL - STAND_OFF,
       doors: [],
       hatches: [],
+      kind: getDef(p.defId)!.kind,
     });
   }
   // seamPassable is the one shared rule: doorways only where both floors
@@ -125,6 +129,7 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
       doors: [],
       hatches: [{ x: SHAFT_X, toId: targetNode.id }],
       houseDoor: door ?? undefined,
+      kind: 'surface',
     });
     targetNode.hatches.push({ x: SHAFT_X, toId: SURFACE });
   }
@@ -190,8 +195,17 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   agents.length = want;
 }
 
-export function updateAgents(placements: Placement[], dt: number, env: EnvironmentDef): void {
+/** What the player can currently hear: the visible world rect + whether
+ * they're zoomed in enough for footsteps. Off-screen residents stay quiet. */
+export interface Listener {
+  view: { x0: number; y0: number; x1: number; y1: number };
+  footsteps: boolean;
+}
+
+export function updateAgents(placements: Placement[], dt: number, env: EnvironmentDef, listen?: Listener): void {
   sync(placements, env);
+  const audible = (a: Agent) =>
+    !!listen && a.x > listen.view.x0 && a.x < listen.view.x1 && a.y > listen.view.y0 && a.y < listen.view.y1;
   const party = performance.now() < partyUntil;
   for (const a of agents) {
     const room = rooms.get(a.roomId);
@@ -239,6 +253,7 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
       }
     } else if (a.mode === 'walk') {
       a.x += WALK_SPEED * dt * a.dir;
+      if (listen?.footsteps && audible(a)) sfx.footstep();
       if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
         a.x = a.tx;
         if (a.pendingHouse) {
@@ -293,6 +308,7 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
       if ((dirY === 1 && a.y >= a.climbToY) || (dirY === -1 && a.y <= a.climbToY)) {
         a.y = a.climbToY;
         a.roomId = a.climbToId;
+        if (rooms.get(a.roomId)?.kind === 'elevator' && audible(a)) sfx.ding();
         if (a.pendingDoor) {
           // reached the door's floor inside the shaft: step through it
           a.mode = 'walk';
@@ -308,60 +324,96 @@ export function updateAgents(placements: Placement[], dt: number, env: Environme
 }
 
 /** Draws all agents in ART_CELL world space (~66px tall pixel people). */
+/** Residents are drawn 25% larger than their 66px base design. */
+const SCALE = 1.25;
+type Part = [number, number, number, number]; // local rect: x, y (feet = 0), w, h
+
+/** Draws all agents in ART_CELL world space: outlined pixel people with a
+ * two-frame walk, so they read at any zoom and against any room. */
 export function drawAgents(c: CanvasRenderingContext2D): void {
   const party = performance.now() < partyUntil;
   for (const a of agents) {
     if (a.mode === 'away') continue; // inside the building
     const dancing = party && a.mode !== 'climb';
     const bounce = dancing ? Math.abs(Math.sin(a.phase * 1.6)) * 9 : 0;
-    const walkBob = a.mode === 'walk' ? Math.sin(a.phase * 2) * 2 : 0;
+    const step = Math.floor(a.phase / 1.6) % 2; // 2-frame walk/climb cycle
     const x = Math.round(a.x);
-    const feet = Math.round(a.y + walkBob - bounce);
-    const legSwing = a.mode === 'walk' ? Math.sin(a.phase * 2) * 6 : a.mode === 'climb' ? Math.sin(a.phase * 2) * 4 : 0;
-    c.fillStyle = 'rgba(0,0,0,0.2)';
-    c.fillRect(x - 12, Math.round(a.y) - 2, 24, 3); // ground shadow
-    // legs
-    c.fillStyle = a.spy ? '#14181d' : a.pants;
-    c.fillRect(x - 8 + legSwing / 2, feet - 20, 7, 20);
-    c.fillRect(x + 1 - legSwing / 2, feet - 20, 7, 20);
-    // body
-    c.fillStyle = a.spy ? '#1c222b' : a.shirt;
-    c.fillRect(x - 10, feet - 46, 20, 26);
-    if (a.spy) {
-      c.fillStyle = '#e8eef5';
-      c.fillRect(x - 2, feet - 46, 4, 10); // shirt V
-      c.fillStyle = '#8e2f3c';
-      c.fillRect(x - 1, feet - 44, 2, 12); // tie
+    const feet = Math.round(a.y - bounce);
+    c.fillStyle = 'rgba(0,0,0,0.22)';
+    c.fillRect(x - 15, Math.round(a.y) - 3, 30, 4); // ground shadow
+
+    // legs: walking alternates a planted leg and a lifted, swung one
+    let legs: Part[];
+    if (a.mode === 'walk') {
+      legs = step === 0
+        ? [[-10, -20, 7, 20], [2, -22, 7, 20]]
+        : [[-7, -22, 7, 20], [-1, -20, 7, 20]];
+    } else if (a.mode === 'climb') {
+      legs = step === 0 ? [[-8, -24, 7, 20], [1, -20, 7, 20]] : [[-8, -20, 7, 20], [1, -24, 7, 20]];
+    } else {
+      legs = [[-8, -20, 7, 20], [1, -20, 7, 20]];
     }
-    // arms (up while climbing or dancing — one arm waves at the disco)
-    c.fillStyle = a.spy ? '#1c222b' : a.shirt;
+    // arms: swing opposite the legs; up while climbing; one waves at the disco
+    let arms: Part[];
     if (a.mode === 'climb') {
-      c.fillRect(x - 14, feet - 58, 5, 16);
-      c.fillRect(x + 9, feet - 58, 5, 16);
+      arms = step === 0 ? [[-14, -60, 5, 16], [9, -56, 5, 16]] : [[-14, -56, 5, 16], [9, -60, 5, 16]];
     } else if (dancing) {
       const wave = Math.sin(a.phase * 1.6) > 0;
-      c.fillRect(x - 14, feet - (wave ? 60 : 44), 5, 16);
-      c.fillRect(x + 9, feet - (wave ? 44 : 60), 5, 16);
+      arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
+    } else if (a.mode === 'walk') {
+      arms = step === 0 ? [[-14, -46, 5, 18], [9, -42, 5, 18]] : [[-14, -42, 5, 18], [9, -46, 5, 18]];
     } else {
-      c.fillRect(x - 14, feet - 44, 5, 18);
-      c.fillRect(x + 9, feet - 44, 5, 18);
+      arms = [[-14, -44, 5, 18], [9, -44, 5, 18]];
     }
-    // head
+    const body: Part = [-10, -46, 20, 26];
+    const head: Part = [-8, -64, 16, 18];
+
+    c.save();
+    c.translate(x, feet);
+    c.scale(SCALE, SCALE);
+    // outline pass: every part, expanded, in near-black
+    c.fillStyle = 'rgba(16,20,26,0.92)';
+    for (const [px, py, pw, ph] of [...legs, ...arms, body, head]) c.fillRect(px - 1.6, py - 1.6, pw + 3.2, ph + 3.2);
+    // fill pass
+    const cloth = a.spy ? '#1c222b' : a.shirt;
+    c.fillStyle = a.spy ? '#14181d' : a.pants;
+    for (const [px, py, pw, ph] of legs) c.fillRect(px, py, pw, ph);
+    c.fillStyle = '#2a2420'; // shoes
+    for (const [px, py, pw] of legs) c.fillRect(px - 1, py + 17, pw + 2, 3);
+    c.fillStyle = cloth;
+    c.fillRect(...body);
+    for (const [px, py, pw, ph] of arms) c.fillRect(px, py, pw, ph);
+    c.fillStyle = a.skin; // hands
+    for (const [px, py, pw, ph] of arms) c.fillRect(px, py + ph - 4, pw, 4);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; // lit side
+    c.fillRect(body[0], body[1], 3, body[3]);
+    if (a.spy) {
+      c.fillStyle = '#e8eef5';
+      c.fillRect(-2, -46, 4, 10); // shirt V
+      c.fillStyle = '#8e2f3c';
+      c.fillRect(-1, -44, 2, 12); // tie
+    }
     c.fillStyle = a.skin;
-    c.fillRect(x - 8, feet - 64, 16, 18);
+    c.fillRect(...head);
     c.fillStyle = a.spy ? '#14181d' : a.pants; // hair
-    c.fillRect(x - 8, feet - 64, 16, 5);
+    c.fillRect(-8, -64, 16, 5);
+    c.fillRect(a.dir === 1 ? -8 : 5, -60, 3, 4); // hair falls behind the face
     if (a.spy) {
       c.fillStyle = '#14181d';
-      c.fillRect(x - 8, feet - 57, 16, 5); // shades
+      c.fillRect(-8, -57, 16, 5); // shades
       c.fillStyle = '#38e1ff';
-      c.fillRect(x - 6, feet - 56, 4, 2);
-      c.fillRect(x + 2, feet - 56, 4, 2);
+      c.fillRect(-6, -56, 4, 2);
+      c.fillRect(2, -56, 4, 2);
     } else {
       c.fillStyle = '#14181d';
-      c.fillRect(x - 5 + (a.dir === 1 ? 2 : 0), feet - 57, 2, 3); // eyes
-      c.fillRect(x + 2 + (a.dir === 1 ? 2 : 0), feet - 57, 2, 3);
+      const look = a.dir === 1 ? 2 : 0;
+      c.fillRect(-5 + look, -57, 2, 3); // eyes
+      c.fillRect(2 + look, -57, 2, 3);
+      c.fillStyle = 'rgba(232,106,90,0.45)';
+      c.fillRect(-6 + look, -52, 3, 2); // rosy cheeks
+      c.fillRect(4 + look, -52, 3, 2);
     }
+    c.restore();
   }
 }
 

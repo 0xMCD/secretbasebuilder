@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CHALLENGES, checkCondition, describeCondition, type Challenge } from '../core/challenges';
 import { stampChallenges } from '../core/actions';
 import { useGameState } from './hooks';
+import { sfx } from '../audio/sound';
 
 /**
  * Blueprint challenges: 🎯 button (with earned count), the card panel, the
@@ -30,6 +31,7 @@ export function ChallengesButton() {
       const t = setTimeout(() => {
         stampChallenges(fresh.map((ch) => ch.id));
         setToast(fresh[0]);
+        sfx.fanfare();
         clearTimeout(toastTimer.current);
         toastTimer.current = setTimeout(() => setToast(null), 4000);
       }, 0);

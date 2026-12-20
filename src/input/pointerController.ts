@@ -7,6 +7,8 @@ import { placementAt } from '../core/grid';
 import { getState } from '../core/store';
 import { moveModule, select } from '../core/actions';
 import { triggerReaction } from '../render/reactions';
+import { reject } from '../render/juice';
+import { sfx, unlockAudio } from '../audio/sound';
 import { panBy, screenToCell, zoomAt } from '../render/camera';
 import { getCamera, getGhost, getViewSize, requestRedraw, setGhost } from '../render/renderer';
 
@@ -34,6 +36,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   };
 
   const onDown = (e: PointerEvent) => {
+    unlockAudio(); // browsers only allow audio after a user gesture
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, pos(e));
     if (pointers.size === 2) {
@@ -119,7 +122,10 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
     if (mode === 'move') {
       const g = getGhost();
       if (g?.moveId) {
-        moveModule(g.moveId, g.cx, g.cy); // no-op if the drop spot is invalid
+        if (!moveModule(g.moveId, g.cx, g.cy)) {
+          reject(g.defId, g.theme, g.cx, g.cy); // didn't fit: wobble back
+          sfx.invalid();
+        }
         select(g.moveId);
       }
       setGhost(null);
@@ -129,6 +135,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       // time, bounce show), set it off.
       select(movingId);
       if (movingId) {
+        sfx.tap();
         triggerReaction(getState().placements.find((p) => p.id === movingId));
       }
     }

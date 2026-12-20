@@ -7,10 +7,12 @@ import { clearAutosave, exportBase, importBase, serialize } from '../persistence
 import { encodeShare, shareUrl } from '../persistence/share';
 import { downloadSnapshot } from '../render/snapshot';
 import { ChallengesButton } from './Challenges';
-import { useGameState } from './hooks';
+import { useGameState, useMuted } from './hooks';
+import { setMuted, unlockAudio } from '../audio/sound';
 
 export function TopBar() {
   const state = useGameState();
+  const muted = useMuted();
   const fileRef = useRef<HTMLInputElement>(null);
   // In-app confirm dialog: window.confirm() is silently blocked in sandboxed
   // iframes (e.g. the hosted artifact build), so never rely on it.
@@ -83,6 +85,17 @@ export function TopBar() {
         ↪
       </button>
       <ChallengesButton />
+      <button
+        className="btn"
+        onClick={() => {
+          unlockAudio();
+          setMuted(!muted);
+        }}
+        title={muted ? 'Sound is off' : 'Sound is on'}
+        aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+      >
+        {muted ? '🔇' : '🔊'}
+      </button>
       <button
         className="btn"
         onClick={() => void onShare()}

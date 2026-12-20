@@ -19,6 +19,8 @@ import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawFx, fxSeed } from './fx';
 import { agentDebug, drawAgents, updateAgents } from './agents';
 import { drawReactions } from './reactions';
+import { drawPuffs, drawRejects, dust, poof, shake, shakeOffset } from './juice';
+import { sfx } from '../audio/sound';
 
 /** A module being placed (from sidebar) or moved (existing placement). */
 export interface Ghost {
@@ -44,7 +46,64 @@ let lastFrame = startTime;
 /** "Pop" scale-in when a module lands. */
 const POP_MS = 200;
 const pops = new Map<string, number>(); // placement id → start time
-let knownIds = new Set<string>();
+/** id → "defId@x,y" as of last frame: diffing it drives pops, juice + sounds. */
+let known = new Map<string, string>();
+/** No landing effects for the first second (autosave/share loads land then). */
+let quietUntil = 0;
+/** At most this many changes in one frame get effects; bulk loads stay calm. */
+const MAX_FX_CHANGES = 3;
+
+const placementKey = (p: Placement): string => `${p.defId}@${p.x},${p.y}`;
+
+/** #rrggbb blended toward white by t. */
+function lighten(hex: string, t: number): string {
+  const v = parseInt(hex.slice(1), 16);
+  const ch = (c: number) => Math.round(c + (255 - c) * t);
+  return `rgb(${ch((v >> 16) & 255)},${ch((v >> 8) & 255)},${ch(v & 255)})`;
+}
+
+/**
+ * Diff the placements against last frame: new rooms pop in with dust, a thud
+ * and a tiny shake; moved/resized rooms kick up dust; removed ones poof.
+ */
+function diffPlacements(placements: Placement[], env: ReturnType<typeof getEnvironment>, now: number): void {
+  const next = new Map(placements.map((p) => [p.id, placementKey(p)]));
+  const added: Placement[] = [];
+  const moved: Placement[] = [];
+  for (const p of placements) {
+    const prev = known.get(p.id);
+    if (prev === undefined) added.push(p);
+    else if (prev !== next.get(p.id)) moved.push(p);
+  }
+  const removed: string[] = [];
+  for (const [id, key] of known) if (!next.has(id)) removed.push(key);
+  known = next;
+  for (const p of added) pops.set(p.id, now);
+  if (now < quietUntil) return;
+  if (added.length + moved.length <= MAX_FX_CHANGES) {
+    const color = lighten(env?.palette.dirtSpeckle ?? '#84603f', 0.35);
+    for (const p of [...added, ...moved]) {
+      const def = getDef(p.defId);
+      if (!def) continue;
+      dust(p.x, p.y, def.w, def.h, color);
+    }
+    if (added.length > 0) {
+      sfx.place();
+      shake(2.5);
+    } else if (moved.length > 0) {
+      sfx.move();
+    }
+  }
+  if (removed.length > 0 && removed.length <= MAX_FX_CHANGES) {
+    for (const key of removed) {
+      const [defId, pos] = key.split('@');
+      const [x, y] = pos.split(',').map(Number);
+      const def = getDef(defId);
+      if (def) poof(x, y, def.w, def.h);
+    }
+    sfx.remove();
+  }
+}
 
 /**
  * The loop renders every frame (weather and pops are always animating and the
@@ -88,7 +147,8 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
 
   void initSprites(requestRedraw);
   const unsubscribe = subscribe(requestRedraw);
-  knownIds = new Set(getState().placements.map((p) => p.id));
+  known = new Map(getState().placements.map((p) => [p.id, placementKey(p)]));
+  quietUntil = performance.now() + 1000;
 
   // Opt-in perf probe (?perf): records draw() CPU cost so we can measure the
   // real frame budget, which rAF cadence hides behind vsync.
@@ -144,11 +204,7 @@ function draw(): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); // clamp tab-sleep jumps
   lastFrame = now;
 
-  // Register pop animations for newly landed modules.
-  for (const p of state.placements) {
-    if (!knownIds.has(p.id)) pops.set(p.id, now);
-  }
-  knownIds = new Set(state.placements.map((p) => p.id));
+  diffPlacements(state.placements, env, now);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.imageSmoothingEnabled = false;
@@ -157,6 +213,8 @@ function draw(): void {
 
   // --- world space ---
   c.save();
+  const [shx, shy] = shakeOffset(now);
+  c.translate(shx, shy);
   c.scale(cam.zoom, cam.zoom);
   c.translate(-cam.offsetX, -cam.offsetY);
 
@@ -217,13 +275,26 @@ function draw(): void {
     const { fx } = getSprite(def, p.theme, variantForId(p.id));
     if (fx.length > 0) drawFx(c, fx, p.x * ART_CELL, p.y * ART_CELL, t, fxSeed(p.id));
   }
-  updateAgents(roomPlacements, dt, env);
+  drawPuffs(c, now); // landing dust + removal poofs
+  const viewRect = {
+    x0: cam.offsetX,
+    y0: cam.offsetY,
+    x1: cam.offsetX + viewW / cam.zoom,
+    y1: cam.offsetY + viewH / cam.zoom,
+  };
+  // Residents only make noise where you're looking, and footsteps only when
+  // you're zoomed in close enough to see feet.
+  updateAgents(roomPlacements, dt, env, { view: viewRect, footsteps: cam.zoom > 0.6 });
   drawAgents(c);
   drawReactions(c); // steam/confetti/party lights land in front of everyone
   if (ghost) {
     drawGridHint(c);
     drawGhost(c);
   }
+  drawRejects(c, now, (defId, theme) => {
+    const def = getDef(defId);
+    return def ? { img: getSprite(def, theme).image, w: def.w, h: def.h } : null;
+  });
   c.restore();
 
   // --- screen space ---

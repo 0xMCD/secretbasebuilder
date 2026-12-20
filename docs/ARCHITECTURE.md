@@ -136,6 +136,15 @@ span); stacked rooms have SOLID floors unless a vertical connector
 (elevator/stairs/ladder, `VERTICAL_KINDS`) touches; stacked connectors merge
 into one shaft.
 
+### Sound & juice (`audio/sound.ts`, `render/juice.ts`)
+
+All sound is synthesized (WebAudio oscillators + filtered noise), one lazily
+created context unlocked on the first pointer gesture, persisted mute. The
+renderer diffs placements each frame (`diffPlacements`): ≤3 adds/moves get
+dust + thud (+ shake for adds), ≤3 removals get a poof — bulk changes and
+the first second after load stay quiet. Residents emit footsteps/dings only
+inside the visible rect. `core/` never touches audio.
+
 ### Input (`input/`)
 
 A single pointer controller on the canvas plus custom drag initiation from
