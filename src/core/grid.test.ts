@@ -8,6 +8,7 @@ import {
   inBuildableRegion,
   placementAt,
   rectsOverlap,
+  seamPassable,
   sharedSeam,
 } from './grid';
 import { MODULE_DEFS, getDef } from './catalog';
@@ -84,6 +85,35 @@ describe('seams (visual connection / walkability)', () => {
       place('bedroom_2x1', 10, 9),
     ]);
     expect(seams).toHaveLength(2);
+  });
+});
+
+describe('seamPassable (one rule for doors, residents, challenges)', () => {
+  const passable = (ps: Placement[]) => allSeams(ps).map((s) => seamPassable(s, ps));
+
+  it('side-by-side rooms on the same floor get a doorway', () => {
+    expect(passable([place('bedroom_2x1', 10, 8), place('kitchen_2x1', 12, 8)])).toEqual([true]);
+  });
+
+  it('a short room beside the UPPER half of a tall room is a solid wall', () => {
+    // garage 4x2 spans rows 8-9 (floor on row 9); bedroom at row 8 floors on row 8
+    expect(passable([place('garage_4x2', 10, 8), place('bedroom_2x1', 14, 8)])).toEqual([false]);
+  });
+
+  it('a short room beside the LOWER half of a tall room shares its floor', () => {
+    expect(passable([place('garage_4x2', 10, 8), place('bedroom_2x1', 14, 9)])).toEqual([true]);
+  });
+
+  it('a tall ladder can be stepped into from any floor it spans', () => {
+    // ladder 1x2 spans rows 8-9; a bedroom on row 8 meets its upper floor
+    expect(passable([place('ladder_1x2', 12, 8), place('bedroom_2x1', 10, 8)])).toEqual([true]);
+    // ...but a room hanging BELOW the ladder's bottom can't reach it
+    expect(passable([place('ladder_1x2', 12, 7), place('garage_4x2', 8, 8)])).toEqual([false]);
+  });
+
+  it('stacked rooms have a solid floor unless a vertical connector is involved', () => {
+    expect(passable([place('bedroom_2x1', 10, 8), place('kitchen_2x1', 10, 9)])).toEqual([false]);
+    expect(passable([place('ladder_1x1', 10, 8), place('kitchen_2x1', 10, 9)])).toEqual([true]);
   });
 });
 

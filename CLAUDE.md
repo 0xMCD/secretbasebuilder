@@ -15,8 +15,9 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - `npm run validate:content` — validate `src/content/*.json` (run after any content edit)
 - `npm run scan:art` — regenerate `art-manifest.json` from `public/art/modules/*.png`
 - `npm run build` — typecheck + production build
-- Perf: open the app with `?perf` — `window.__drawMs` (per-frame draw cost
-  ring buffer) and `window.__spriteStats()` (sprite-cache canvas memory)
+- Perf/dev: open the app with `?perf` — `window.__drawMs` (per-frame draw
+  cost ring buffer), `window.__spriteStats()` (sprite-cache canvas memory),
+  `window.__setClock(60)` (jump the day/night clock; 60 = midnight)
 
 ## Hard rules
 - `src/core/` must stay DOM-free (pure logic; it's the tested layer).
@@ -35,6 +36,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
   and key furniture all switch on the theme id. Kinds with `layer: "decor"`
   are 1×1 transparent props placed INSIDE rooms (see gdd.json → decorLayer).
 - Save format is versioned (`persistence/save.ts`); bump + migrate, never break.
+- Static environment painters (`render/environment.ts`) may only use
+  `fillStyle`, `globalAlpha` and `fillRect` — they're recorded and replayed.
 - Input is Pointer Events only (touch parity). No HTML5 drag-and-drop, no
   mouse-only events.
 

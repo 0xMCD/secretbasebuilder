@@ -6,7 +6,8 @@
 import { ART_CELL, placementRect } from '../core/grid';
 import { getDef, getEnvironment } from '../core/catalog';
 import { getState } from '../core/store';
-import { getEnvironmentCanvas } from './environment';
+import { drawEnvironmentRegion, LCELL } from './environment';
+import { drawExcavation } from './grounding';
 import { drawConnectors } from './renderer';
 import { getSprite, variantForId } from './sprites';
 
@@ -59,20 +60,22 @@ export function downloadSnapshot(): void {
   c.fillText('SECRET BASE BUILDER', canvas.width - 16, BANNER_H / 2);
   c.textAlign = 'left';
 
-  // World: environment slice (authored at 64px/cell), then sprites + seams.
+  // World: the environment replayed at poster resolution (its recorded draw
+  // commands, so it's as sharp as the zoomed-in game), then grounding,
+  // sprites + seams.
   const env = getEnvironment(state.environmentId)!;
-  const envCanvas = getEnvironmentCanvas(env);
-  c.drawImage(
-    envCanvas,
-    minX * 64,
-    minY * 64,
-    cellsW * 64,
-    cellsH * 64,
-    0,
-    BANNER_H,
-    cellsW * OUT_CELL,
-    cellsH * OUT_CELL,
-  );
+  // Clip the world to below the banner: replayed sky bands and soft halos
+  // extend past the crop and would otherwise paint over the title.
+  c.save();
+  c.beginPath();
+  c.rect(0, BANNER_H, canvas.width, canvas.height - BANNER_H);
+  c.clip();
+  c.save();
+  c.translate(0, BANNER_H);
+  c.scale(OUT_CELL / LCELL, OUT_CELL / LCELL);
+  c.translate(-minX * LCELL, -minY * LCELL);
+  drawEnvironmentRegion(c, env, minX * LCELL, minY * LCELL, maxX * LCELL, maxY * LCELL);
+  c.restore();
 
   c.save();
   c.translate(0, BANNER_H);
@@ -80,6 +83,7 @@ export function downloadSnapshot(): void {
   c.translate(-minX * ART_CELL, -minY * ART_CELL);
   const roomPlacements = state.placements.filter((p) => getDef(p.defId)?.layer !== 'decor');
   const decorPlacements = state.placements.filter((p) => getDef(p.defId)?.layer === 'decor');
+  drawExcavation(c, roomPlacements);
   const drawSprite = (p: (typeof state.placements)[number]) => {
     const def = getDef(p.defId);
     if (def) c.drawImage(getSprite(def, p.theme, variantForId(p.id)).image, p.x * ART_CELL, p.y * ART_CELL);
@@ -88,6 +92,7 @@ export function downloadSnapshot(): void {
   drawConnectors(c, roomPlacements);
   decorPlacements.forEach(drawSprite);
   c.restore();
+  c.restore(); // clip
 
   canvas.toBlob((blob) => {
     if (!blob) return;

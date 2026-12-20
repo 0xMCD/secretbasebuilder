@@ -95,10 +95,41 @@ export function ring(ctx: Ctx, color: string, cx: number, cy: number, rad: numbe
   }
 }
 
+// --- lighting ---
+
+/** Floor line of the room being painted (set by moduleSprite), or null for
+ * decor props — ceiling lamps use it to cast a light pool onto the floor. */
+let lightFloor: number | null = null;
+
+export function setLightFloor(y: number | null): void {
+  lightFloor = y;
+}
+
+/** A faint cone from a ceiling fixture down to a warm pool on the floor. */
+function lightPool(ctx: Ctx, color: string, cx: number, fromY: number) {
+  if (lightFloor === null || lightFloor - fromY < 40) return;
+  const floor = lightFloor;
+  const steps = 6;
+  const span = floor - fromY;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.035;
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const half = 16 + t * 64;
+    ctx.fillRect(Math.round(cx - half), Math.round(fromY + span * t), Math.round(half * 2), Math.round(span / steps) + 1);
+  }
+  ctx.globalAlpha = 0.14;
+  ctx.fillRect(Math.round(cx - 70), floor, 140, 5); // pool on the floor
+  ctx.globalAlpha = 0.08;
+  ctx.fillRect(Math.round(cx - 100), floor + 5, 200, 7);
+  ctx.globalAlpha = 1;
+}
+
 // --- theme-variant furniture ---
 
 /** Ceiling light: LED bar / lantern / caged bulb / fabric pendant / chandelier. */
 export function ceilingLamp(ctx: Ctx, pal: ThemePalette, theme: string, cx: number, y: number) {
+  lightPool(ctx, theme === 'glam' ? '#ffe9f4' : pal.glow, cx, y + 34);
   switch (theme) {
     case 'tech':
       r(ctx, pal.furnitureDark, cx - 30, y + 4, 60, 8);

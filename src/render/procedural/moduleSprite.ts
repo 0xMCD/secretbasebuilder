@@ -18,7 +18,7 @@ import { createRng } from './rng';
 import type { Rng } from './rng';
 import { getPainter } from './furniture';
 import { DECOR_META } from './roomsDecor';
-import { halo, hl, r, sh, themeFlavor, type Ctx, type Interior } from './kit';
+import { halo, hl, r, setLightFloor, sh, themeFlavor, type Ctx, type Interior } from './kit';
 
 const WALL = 16; // wall thickness in art px
 const FLOOR_BAND = 32; // visible floor depth
@@ -60,6 +60,7 @@ export function generateModuleSprite(
     ctx.scale(meta.scale, meta.scale);
     ctx.translate(-px, -py);
     const room: Interior = { x: 12, y: 12, w: W - 24, h: H - 36, floor: H - 24 };
+    setLightFloor(null); // props don't cast room light pools
     getPainter(def.kind)(ctx, room, pal, rng, def, themeId);
     return { canvas, fx: endFx() };
   }
@@ -73,8 +74,12 @@ export function generateModuleSprite(
     h: H - 2 * WALL - FLOOR_BAND,
     floor: H - WALL - FLOOR_BAND,
   };
+  drawRoomShading(ctx, room);
+  // Ceiling lamps cast a light pool onto this room's floor (kit.ts).
+  setLightFloor(room.floor);
   themeFlavor(ctx, room, pal, rng, themeId);
   getPainter(def.kind)(ctx, room, pal, rng, def, themeId);
+  setLightFloor(null);
 
   // Corner bolts with a highlight pixel — modules read as "installed" units
   for (const [bx, by] of [
@@ -88,6 +93,25 @@ export function generateModuleSprite(
   }
 
   return { canvas, fx: endFx() };
+}
+
+/**
+ * Soft occlusion where the back wall meets the ceiling and side walls, and a
+ * contact shadow along the floor line — rooms read as volumes, not flat
+ * backdrops. Drawn before furniture so props stay crisp on top.
+ */
+function drawRoomShading(ctx: Ctx, room: Interior): void {
+  for (const [d, a] of [
+    [22, 0.05],
+    [12, 0.06],
+    [5, 0.08],
+  ] as const) {
+    sh(ctx, room.x, room.y, room.w, d, a); // under the ceiling
+    sh(ctx, room.x, room.y, d, room.h, a); // left wall
+    sh(ctx, room.x + room.w - d, room.y, d, room.h, a); // right wall
+  }
+  sh(ctx, room.x, room.floor - 8, room.w, 8, 0.1); // where wall meets floor
+  sh(ctx, room.x, room.floor, room.w, 3, 0.18);
 }
 
 function drawShell(ctx: Ctx, W: number, H: number, pal: ThemePalette, theme: string, rng: Rng): void {

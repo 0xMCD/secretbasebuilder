@@ -5,8 +5,8 @@
  * a building prompt, not a requirement.
  */
 import challengesJson from '../content/challenges.json';
-import { getDef, KINDS, VERTICAL_KINDS } from './catalog';
-import { allSeams } from './grid';
+import { getDef, KINDS } from './catalog';
+import { allSeams, seamPassable } from './grid';
 import type { Placement } from './types';
 
 export type Condition =
@@ -53,20 +53,13 @@ export function describeCondition(c: Condition): string {
 const isRoom = (p: Placement): boolean => getDef(p.defId)?.layer !== 'decor';
 const kindOf = (p: Placement): string => getDef(p.defId)?.kind ?? '';
 
-/**
- * Passability matches the structure rule (P4.0): side-by-side seams connect
- * (doorways); floor/ceiling seams connect only through a vertical connector.
- */
+/** Connected = residents can walk everywhere (same rule as the renderer). */
 function isConnected(rooms: Placement[]): boolean {
   if (rooms.length <= 1) return true;
   const adj = new Map<string, string[]>();
   for (const p of rooms) adj.set(p.id, []);
   for (const seam of allSeams(rooms)) {
-    const passable =
-      seam.orientation === 'vertical' ||
-      VERTICAL_KINDS.has(kindOf(rooms.find((p) => p.id === seam.aId)!)) ||
-      VERTICAL_KINDS.has(kindOf(rooms.find((p) => p.id === seam.bId)!));
-    if (passable) {
+    if (seamPassable(seam, rooms)) {
       adj.get(seam.aId)!.push(seam.bId);
       adj.get(seam.bId)!.push(seam.aId);
     }

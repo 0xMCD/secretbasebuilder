@@ -3,7 +3,7 @@
  * Coordinate contract: docs/design/gdd.json → "coordinateSystem".
  */
 import type { ModuleDef, Placement } from './types';
-import { getDef } from './catalog';
+import { getDef, VERTICAL_KINDS } from './catalog';
 
 export const COLS = 48;
 export const ROWS = 26;
@@ -139,6 +139,32 @@ export function allSeams(placements: Placement[]): PlacementSeam[] {
     }
   }
   return seams;
+}
+
+/**
+ * Can a resident pass through this seam? ONE rule shared by the renderer
+ * (doorways/ladderways are only drawn where it holds), the agent graph and
+ * the challenge checker:
+ *  - side by side: a doorway at floor level on the seam's bottom row. Every
+ *    REGULAR room must have its floor on that row (a short room beside the
+ *    upper half of a tall one gets a solid wall). A vertical connector can
+ *    be stepped into from any floor it spans, so it needs no such check;
+ *  - stacked: floors are solid (P4.0) unless one side is a vertical
+ *    connector (elevator / stairs / ladder).
+ */
+export function seamPassable(seam: PlacementSeam, placements: Placement[]): boolean {
+  const a = placements.find((p) => p.id === seam.aId);
+  const b = placements.find((p) => p.id === seam.bId);
+  const da = a && getDef(a.defId);
+  const db = b && getDef(b.defId);
+  if (!a || !b || !da || !db) return false;
+  const va = VERTICAL_KINDS.has(da.kind);
+  const vb = VERTICAL_KINDS.has(db.kind);
+  if (seam.orientation === 'vertical') {
+    const bottom = seam.y + seam.len;
+    return (va || a.y + da.h === bottom) && (vb || b.y + db.h === bottom);
+  }
+  return va || vb;
 }
 
 /** Topmost placement whose rect contains the given cell (decor wins), or null. */

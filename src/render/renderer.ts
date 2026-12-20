@@ -1,16 +1,20 @@
 /**
  * The Canvas2D renderer. One rAF loop, redraws only when dirty.
- * Draw order (see docs/ARCHITECTURE.md): environment → weather → day/night →
- * module sprites → connection seams → decor props → ambient fx overlays →
- * inhabitants → ghost preview → grid hint → selection → label overlay.
+ * Draw order (see docs/ARCHITECTURE.md): environment (coarse + sharp tiles)
+ * → weather → day/night → excavation rims → night glow → module sprites →
+ * connection seams → decor props → ambient fx overlays → inhabitants →
+ * ghost preview → grid hint → selection → label overlay.
  */
-import { ART_CELL, COLS, GROUND_ROW, ROWS, allSeams, canPlace, placementRect } from '../core/grid';
+import {
+  ART_CELL, COLS, GROUND_ROW, ROWS, allSeams, canPlace, placementRect, seamPassable,
+} from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
-import type { DefId, Placement, ThemeId } from '../core/types';
+import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
-import { createCamera, WORLD_H, WORLD_W, type Camera } from './camera';
+import { createCamera, type Camera } from './camera';
 import { getSprite, initSprites, spriteCacheStats, variantForId } from './sprites';
-import { drawDayNight, drawWeather, getEnvironmentCanvas } from './environment';
+import { drawDayNight, drawEnvironment, drawWeather, glowAmount } from './environment';
+import { drawExcavation, drawNightGlow } from './grounding';
 import { drawFx, fxSeed } from './fx';
 import { drawAgents, updateAgents } from './agents';
 import { drawReactions } from './reactions';
@@ -33,7 +37,7 @@ let viewH = 0;
 let dpr = 1;
 let ghost: Ghost | null = null;
 let rafId = 0;
-const startTime = performance.now();
+let startTime = performance.now();
 let lastFrame = startTime;
 
 /** "Pop" scale-in when a module lands. */
@@ -89,9 +93,17 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
   // real frame budget, which rAF cadence hides behind vsync.
   const perfBuf: number[] | null = location.search.includes('perf') ? [] : null;
   if (perfBuf) {
-    const w = window as unknown as { __drawMs: number[]; __spriteStats: typeof spriteCacheStats };
+    const w = window as unknown as {
+      __drawMs: number[];
+      __spriteStats: typeof spriteCacheStats;
+      __setClock: (seconds: number) => void;
+    };
     w.__drawMs = perfBuf;
     w.__spriteStats = spriteCacheStats;
+    // Jump the animation clock (60 = midnight) to inspect night lighting.
+    w.__setClock = (seconds: number) => {
+      startTime = performance.now() - seconds * 1000;
+    };
   }
 
   const loop = () => {
@@ -145,15 +157,25 @@ function draw(): void {
   c.scale(cam.zoom, cam.zoom);
   c.translate(-cam.offsetX, -cam.offsetY);
 
-  // Static environment is cached at a lower logical resolution; the stretch
-  // to world size is nearest-neighbor so it stays crisp pixel art.
-  c.drawImage(getEnvironmentCanvas(env), 0, 0, WORLD_W, WORLD_H);
+  // Static environment: coarse whole-world layer + full-sharpness tiles for
+  // the visible region when zoomed in (render/environment.ts).
+  drawEnvironment(
+    c,
+    env,
+    {
+      x0: cam.offsetX,
+      y0: cam.offsetY,
+      x1: cam.offsetX + viewW / cam.zoom,
+      y1: cam.offsetY + viewH / cam.zoom,
+    },
+    cam.zoom,
+  );
   drawWeather(c, env, t);
   // Night falls BEFORE rooms are drawn, so the base stays warm and lit
   // against the dark — lights-on-at-night is the whole vibe.
   drawDayNight(c, env, t);
 
-  // Layered draw: rooms → seams → decor props → inhabitants → ghost.
+  // Layered draw: grounding → rooms → seams → decor props → inhabitants → ghost.
   const livePlacements = ghost?.moveId
     ? state.placements.filter((p) => p.id !== ghost!.moveId)
     : state.placements;
@@ -174,7 +196,12 @@ function draw(): void {
     return !!def && p.x + def.w > cull.x0 && p.x < cull.x1 && p.y + def.h > cull.y0 && p.y < cull.y1;
   };
 
-  for (const p of roomPlacements) if (visible(p)) drawPlacementSprite(c, p, now);
+  // Rooms are dug into the soil (rim + shadow), and leak light at night.
+  const visibleRooms = roomPlacements.filter(visible);
+  drawExcavation(c, visibleRooms);
+  drawNightGlow(c, visibleRooms, glowAmount(env, t));
+
+  for (const p of visibleRooms) drawPlacementSprite(c, p, now);
   drawConnectors(c, roomPlacements);
   for (const p of decorPlacements) if (visible(p)) drawPlacementSprite(c, p, now);
   // Ambient animation: replay each sprite's cached fx hints (screens flicker,
@@ -227,15 +254,62 @@ function drawPlacementSprite(c: CanvasRenderingContext2D, p: Placement, now: num
 }
 
 /**
- * Doorway/ladder connectors wherever two modules share an edge.
- * Deliberately quiet: a slim arched opening cut into the shared wall, not a
- * framed box — the rooms should read as connected, not decorated.
- * Special case: two stacked VERTICAL CONNECTORS (elevator/stairs/ladder —
- * kinds tagged "vertical") merge into one continuous open shaft.
+ * Connectors wherever residents can pass between two modules (seamPassable).
+ *  - Side by side: a framed, lit doorway at floor level. Each half of the
+ *    opening shows its own room's interior, the floor runs straight through,
+ *    and each jamb wears its own room's trim — the rooms read as joined.
+ *  - Two stacked VERTICAL CONNECTORS (elevator/stairs/ladder — kinds tagged
+ *    "vertical") merge into one continuous open shaft.
+ *  - A vertical connector meeting a regular room above/below: a ladderway.
+ * Everything else is solid wall/floor, like a real structure.
  */
 const SEAM_DARK = 'rgba(13,16,20,0.88)';
 const SEAM_EDGE = 'rgba(255,255,255,0.14)';
-const SEAM_GLOW = 'rgba(255,214,140,0.5)';
+const SEAM_GLOW = 'rgba(255,214,140,0.85)';
+
+function drawDoorway(c: CanvasRenderingContext2D, x: number, yFloor: number, lp: ThemePalette, rp: ThemePalette, u: number): void {
+  const half = 12 * u; // opening spans both walls (16px each) plus a little
+  const doorH = 50 * u; // ~1.5× a resident: reads as a door, not a gate
+  const top = yFloor - doorH;
+  // the opening: each half shows its own room's interior
+  c.fillStyle = lp.roomBg;
+  c.fillRect(x - half, top + 6 * u, half, doorH - 6 * u);
+  c.fillRect(x - half + 4 * u, top + 2 * u, half - 4 * u, 4 * u); // arch step
+  c.fillStyle = rp.roomBg;
+  c.fillRect(x, top + 6 * u, half, doorH - 6 * u);
+  c.fillRect(x, top + 2 * u, half - 4 * u, 4 * u);
+  // warm light spilling through, brightest near the floor
+  c.fillStyle = 'rgba(255,214,140,0.10)';
+  c.fillRect(x - half, top + doorH * 0.4, half * 2, doorH * 0.6);
+  c.fillRect(x - half, top + doorH * 0.75, half * 2, doorH * 0.25);
+  // depth: shadow under the lintel, darker toward the seam's center
+  c.fillStyle = 'rgba(0,0,0,0.3)';
+  c.fillRect(x - half, top + 2 * u, half * 2, 4 * u);
+  c.fillStyle = 'rgba(0,0,0,0.12)';
+  c.fillRect(x - 2 * u, top + 6 * u, 4 * u, doorH - 6 * u);
+  // the floor runs straight through
+  c.fillStyle = lp.floor;
+  c.fillRect(x - half, yFloor, half, 16 * u);
+  c.fillStyle = rp.floor;
+  c.fillRect(x, yFloor, half, 16 * u);
+  c.fillStyle = 'rgba(0,0,0,0.35)';
+  c.fillRect(x - half, yFloor, half * 2, 1.5 * u); // threshold line
+  // frame: jambs + lintel, each side in its own room's trim
+  c.fillStyle = lp.trim;
+  c.fillRect(x - half - 3 * u, top, 3 * u, doorH);
+  c.fillRect(x - half - 3 * u, top - 1 * u, half + 3 * u, 3 * u);
+  c.fillStyle = rp.trim;
+  c.fillRect(x + half, top, 3 * u, doorH);
+  c.fillRect(x, top - 1 * u, half + 3 * u, 3 * u);
+  c.fillStyle = 'rgba(255,255,255,0.22)'; // lit edges (light from the upper left)
+  c.fillRect(x - half - 3 * u, top, 1 * u, doorH);
+  c.fillRect(x + half, top, 1 * u, doorH);
+  // doorway lamp on the lintel
+  c.fillStyle = 'rgba(255,214,140,0.22)';
+  c.fillRect(x - 6 * u, top - 1 * u, 12 * u, 8 * u);
+  c.fillStyle = SEAM_GLOW;
+  c.fillRect(x - 2 * u, top + 2 * u, 4 * u, 3 * u);
+}
 
 function isVerticalConnector(placements: Placement[], id: string): boolean {
   const p = placements.find((pl) => pl.id === id);
@@ -249,22 +323,23 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
     // All seam geometry derives from ART_CELL so resolution bumps never
     // require retuning (u = 1/128th of a cell).
     const u = ART_CELL / 128;
+    if (!seamPassable(seam, placements)) continue; // solid wall / floor
     if (seam.orientation === 'vertical') {
-      // ONE arched doorway per seam, at the floor line of the seam's bottom
-      // row — rooms connect where you'd walk through, nowhere else.
-      const x = seam.x * ART_CELL;
+      // ONE doorway per seam, at the floor line of the seam's bottom row —
+      // rooms connect where you'd walk through, nowhere else.
+      const a = placements.find((p) => p.id === seam.aId)!;
+      const b = placements.find((p) => p.id === seam.bId)!;
+      const left = a.x < seam.x ? a : b;
+      const right = left === a ? b : a;
       const yTop = (seam.y + seam.len - 1) * ART_CELL;
-      const yFloor = yTop + ART_CELL - 24 * u;
-      const doorH = 68 * u;
-      c.fillStyle = SEAM_DARK;
-      c.fillRect(x - 10 * u, yFloor - doorH + 12 * u, 20 * u, doorH - 12 * u);
-      c.fillRect(x - 8 * u, yFloor - doorH + 6 * u, 16 * u, 6 * u); // arch steps
-      c.fillRect(x - 6 * u, yFloor - doorH, 12 * u, 6 * u);
-      c.fillStyle = SEAM_EDGE;
-      c.fillRect(x - 12 * u, yFloor - doorH + 12 * u, 2 * u, doorH - 12 * u); // jambs
-      c.fillRect(x + 10 * u, yFloor - doorH + 12 * u, 2 * u, doorH - 12 * u);
-      c.fillStyle = SEAM_GLOW;
-      c.fillRect(x - 2 * u, yFloor - doorH + 8 * u, 4 * u, 4 * u); // doorway lamp
+      drawDoorway(
+        c,
+        seam.x * ART_CELL,
+        yTop + ART_CELL - 24 * u,
+        getTheme(left.theme)!.palette,
+        getTheme(right.theme)!.palette,
+        u,
+      );
     } else if (
       isVerticalConnector(placements, seam.aId) &&
       isVerticalConnector(placements, seam.bId)

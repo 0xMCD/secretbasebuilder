@@ -5,8 +5,8 @@
  * pathfinding map. Derived from placements (1 per ~2 rooms, max 8), never
  * saved: every base is simply lived-in.
  */
-import { ART_CELL, allSeams, placementRect } from '../core/grid';
-import { getDef, VERTICAL_KINDS } from '../core/catalog';
+import { ART_CELL, allSeams, placementRect, seamPassable } from '../core/grid';
+import { getDef } from '../core/catalog';
 import type { Placement } from '../core/types';
 
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor
@@ -17,6 +17,8 @@ const MAX_AGENTS = 8;
 interface Door {
   x: number;
   toId: string;
+  /** Floor line of the doorway — a shaft can have doors on several floors. */
+  y: number;
 }
 interface Hatch {
   x: number;
@@ -81,27 +83,18 @@ function buildGraph(placements: Placement[]): void {
       hatches: [],
     });
   }
-  const isVertical = (id: string): boolean => {
-    const p = walkable.find((pl) => pl.id === id);
-    const def = p && getDef(p.defId);
-    return !!def && VERTICAL_KINDS.has(def.kind);
-  };
+  // seamPassable is the one shared rule: doorways only where both floors
+  // meet the seam; floors only open where a vertical connector touches.
   for (const seam of allSeams(walkable)) {
     const a = rooms.get(seam.aId);
     const b = rooms.get(seam.bId);
-    if (!a || !b) continue;
+    if (!a || !b || !seamPassable(seam, walkable)) continue;
     if (seam.orientation === 'vertical') {
-      // Door drawn at the seam's bottom row: walkable only when both floors
-      // sit at that row (the usual side-by-side case).
-      const doorFloor = (seam.y + seam.len) * ART_CELL - STAND_OFF;
-      if (a.floorY === doorFloor && b.floorY === doorFloor) {
-        const x = seam.x * ART_CELL;
-        a.doors.push({ x, toId: b.id });
-        b.doors.push({ x, toId: a.id });
-      }
-    } else if (isVertical(seam.aId) || isVertical(seam.bId)) {
-      // Floors only open where an elevator/stairs/ladder touches — stacked
-      // regular rooms have solid floor between them (matches the renderer).
+      const x = seam.x * ART_CELL;
+      const y = (seam.y + seam.len) * ART_CELL - STAND_OFF;
+      a.doors.push({ x, toId: b.id, y });
+      b.doors.push({ x, toId: a.id, y });
+    } else {
       const x = (seam.x + seam.len / 2) * ART_CELL;
       a.hatches.push({ x, toId: b.id });
       b.hatches.push({ x, toId: a.id });
@@ -144,11 +137,19 @@ function sync(placements: Placement[]): void {
     return;
   }
   // Keep agents whose room survived; re-home the rest.
-  agents = agents.filter(() => true).map((a) => {
+  agents = agents.map((a) => {
     const room = rooms.get(a.roomId);
     if (room) {
+      // The graph was rebuilt: old door/hatch targets may be gone. Settle
+      // everyone onto their room's floor and let them pick a new errand.
+      a.pendingDoor = null;
+      a.pendingHatch = null;
       a.x = Math.min(room.right, Math.max(room.left, a.x));
-      if (a.mode !== 'climb') a.y = room.floorY;
+      a.y = room.floorY;
+      if (a.mode !== 'idle') {
+        a.mode = 'idle';
+        a.timer = 0.3 + Math.random();
+      }
       return a;
     }
     return spawnAgent(Math.floor(Math.random() * 3));
@@ -187,14 +188,30 @@ export function updateAgents(placements: Placement[], dt: number): void {
       if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
         a.x = a.tx;
         if (a.pendingDoor) {
-          const next = rooms.get(a.pendingDoor.toId);
+          const door = a.pendingDoor;
+          if (Math.abs(a.y - door.y) > 1) {
+            // inside a shaft and the door is on another floor: climb to it
+            // first (pendingDoor stays set; the climb hands back to us)
+            a.mode = 'climb';
+            a.climbToY = door.y;
+            a.climbToId = a.roomId;
+            continue;
+          }
+          const next = rooms.get(door.toId);
           a.pendingDoor = null;
           if (next) {
             a.roomId = next.id;
-            a.y = next.floorY;
+            a.y = door.y;
+            a.x = Math.min(next.right, Math.max(next.left, a.x));
+            if (Math.abs(next.floorY - door.y) > 1) {
+              // stepped into a shaft above its bottom: ride/climb down
+              a.mode = 'climb';
+              a.climbToY = next.floorY;
+              a.climbToId = next.id;
+              continue;
+            }
             a.tx = next.left + Math.random() * (next.right - next.left);
             a.dir = a.tx >= a.x ? 1 : -1;
-            a.x = Math.min(next.right, Math.max(next.left, a.x));
             continue; // keep walking into the new room next frame
           }
         } else if (a.pendingHatch) {
@@ -216,8 +233,15 @@ export function updateAgents(placements: Placement[], dt: number): void {
       if ((dirY === 1 && a.y >= a.climbToY) || (dirY === -1 && a.y <= a.climbToY)) {
         a.y = a.climbToY;
         a.roomId = a.climbToId;
-        a.mode = 'idle';
-        a.timer = 0.4 + Math.random() * 1.5;
+        if (a.pendingDoor) {
+          // reached the door's floor inside the shaft: step through it
+          a.mode = 'walk';
+          a.tx = a.pendingDoor.x;
+          a.dir = a.tx >= a.x ? 1 : -1;
+        } else {
+          a.mode = 'idle';
+          a.timer = 0.4 + Math.random() * 1.5;
+        }
       }
     }
   }

@@ -94,18 +94,39 @@ copies never animate in sync. PNG-override sprites drop their hints.
 ### Renderer (`render/renderer.ts`)
 
 One `requestAnimationFrame` loop rendering **every frame** (weather and
-placement pops are always animating). Cheap because the static environment
-(sky, sun/moon, dirt + easter eggs, surface, structure, hatch) is cached per
-environment in an offscreen canvas (`render/environment.ts:
-getEnvironmentCanvas`); only the weather overlay (`drawWeather(ctx, env, t)`)
-and sprites are drawn fresh. Draw order: cached environment → animated weather
-→ day/night pass → module sprites (new placements scale-pop for 200ms) →
-**connection seams** (side-by-side rooms get arched doorways; floors are
-SOLID between stacked rooms — a floor only opens where a vertical connector
-(elevator/stairs/ladder, `VERTICAL_KINDS`) touches it, and stacked vertical
-connectors merge into one shaft) → decor props → ambient fx overlays
-(`render/fx.ts`) → inhabitants → ghost preview → selection outline → label
-overlay.
+placement pops are always animating).
+
+**Environment (`render/environment.ts`):** the static layers (sky, sun/moon,
+layered dirt + roots/stones/buried treasure, surface, structure, hatch) are
+painted as plain rect fills in a 64px-per-cell logical space and RECORDED
+once per environment into a display list. That list is replayed (a) into a
+coarse whole-world canvas (~20MB) — the base layer and zoomed-out view;
+(b) into 512px tiles at full ART_CELL sharpness for the visible region when
+`zoom ≥ HI_RES_ZOOM` (LRU-capped at 64 tiles, ≤6 new per frame, refining
+over the coarse layer); (c) through any transform for the photo export and
+start-screen previews. Fine detail is authored at 0.25–0.75 logical px, so
+it only resolves in (b)/(c). Rule: static env painters may only use
+`fillStyle`, `globalAlpha` and `fillRect` — that's all the recorder captures.
+
+**Grounding (`render/grounding.ts`):** before the rooms, every room gets a
+soft occlusion shadow and a jagged packed-soil rim (it looks dug in, not
+pasted on); after dark, a warm additive glow leaks from rooms into the soil.
+Soft shapes are blurred once per room size into tiny cached masks.
+
+Draw order: environment (coarse + sharp tiles) → animated weather →
+day/night pass (sky darkens, soil goes dark, structure windows light up) →
+excavation rims → night glow → module sprites (new placements scale-pop for
+200ms) → **connection seams** → decor props → ambient fx overlays
+(`render/fx.ts`) → inhabitants → reactions → ghost preview → selection
+outline → label overlay.
+
+**Passability (`core/grid.ts: seamPassable`)** is ONE rule shared by the seam
+renderer, the resident graph and the challenge checker: side-by-side rooms
+get a framed, lit doorway only where every regular room's floor meets the
+seam's bottom row (vertical connectors can be entered from any floor they
+span); stacked rooms have SOLID floors unless a vertical connector
+(elevator/stairs/ladder, `VERTICAL_KINDS`) touches; stacked connectors merge
+into one shaft.
 
 ### Input (`input/`)
 

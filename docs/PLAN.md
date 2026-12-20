@@ -185,6 +185,44 @@ for one-off hero assets but is no longer the plan of record.
   directly — the full world canvas is never materialized) instead of four
   color swatches.
 
+## Phase P5 — Fidelity & feel pass (runs BEFORE P4.3–P4.5)
+
+Fresh-eyes review: rooms are strong, but the world around them is flat and
+the controls ask too much of small hands. Core game (grid, rooms, themes,
+saves, challenges) stays untouched.
+
+- [x] **V1 Grounding & lighting** — full-sharpness environment drawn in
+  visible tiles (record the env's draw commands once, replay per 512px
+  tile, LRU-capped; coarse cached image remains the zoomed-out fallback;
+  photo export replays at poster resolution); layered dirt (wavy soil
+  strata darkening with depth, topsoil, roots — a big root system under
+  the treehouse — stones/boulders, bedrock cracks, conduits under the
+  rooftop, fossils + coin stashes join the buried treasure); finer
+  structure detail on all 8 (siding/shutters/flower boxes, log ends +
+  fieldstone chimney + woodpile, surfboard + life ring, dome panels +
+  dish, adobe + vigas + ladder…); surface styles (grass blades + flowers,
+  sand ripples, snow drifts, rooftop gravel); soft dug-out shadow + jagged
+  packed-soil rim around every room; lighting (room-corner occlusion, lamp
+  light cones + floor pools, soil darkens at night while rooms leak warm
+  light, structure windows light up); doorways redrawn as framed, lit
+  openings with the floor running through. New shared rule
+  `seamPassable` (doors only where floors meet; shafts enterable from any
+  floor — residents climb/ride to reach upper doors). `?perf` gains
+  `__setClock(s)` to inspect night.
+- [ ] **V2 Surface** — background scenery behind each structure (hills,
+  treelines, skyline) + per-environment props (the cabin's promised pines);
+  the surface hatch becomes a real entrance shaft down to the base,
+  residents come and go through it.
+- [ ] **V3 Feel** — procedural WebAudio sound (placement thunk, footsteps,
+  elevator ding, reaction sounds) with a mute toggle; juice (landing dust
+  puff + tiny shake, invalid-spot wobble, removal poof); bigger residents
+  with a 2-frame walk and outlines.
+- [ ] **V4 Controls & UI** — placement by tap-tap OR drag (both always
+  work); top bar consolidated (Save/Load/Share/Photo menu, no wrapping at
+  laptop widths); camera: fit-whole-base button, double-tap zoom to a room,
+  smooth zoom; first run: glowing "drop a room here" target under the
+  hatch; catalog: bigger thumbnails, category icons, recently-used row.
+
 ## Phase P4 — Play value (toys, prompts, audiences — NO economy/resources)
 
 - [x] **P4.0 Structural realism (prerequisite)** — stacked rooms do NOT
