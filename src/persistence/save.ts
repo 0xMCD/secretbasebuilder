@@ -1,6 +1,7 @@
 /**
  * Save format v3 (v1, v2 migrate) + localStorage autosave + export/import.
- * Contract: docs/ARCHITECTURE.md → "Save format". Versioned: migrate, never break.
+ * Contract: docs/ARCHITECTURE.md → "Save format". Versioned. Old saves need not keep
+ * working (CLAUDE.md); an unreadable one is rejected, never a crash.
  * v1 → v2: added completedChallenges (badge stamps); v1 loads with [].
  * v2 → v3: added treasures (finds) + digSeed (where the rest are buried);
  *          older saves start with none found and a seed derived from the save.

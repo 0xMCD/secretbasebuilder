@@ -73,7 +73,8 @@ React components and the renderer both subscribe. The selection inspector
 v2 added `completedChallenges`; v3 added `treasures` (finds, oldest first) and
 `digSeed` (deals where everything is buried). Older saves get no finds and a
 seed derived from the save, so it's stable across reloads.
-Versioned; loaders migrate or reject gracefully. Import skips unknown
+Versioned. Old saves need not keep working: migrating is optional, but loaders
+must reject what they cannot read gracefully (start screen, never a crash). Import skips unknown
 `defId`/`theme` values and reports the skipped count.
 
 ### Sprite pipeline (`render/sprites.ts` + `render/procedural/`)

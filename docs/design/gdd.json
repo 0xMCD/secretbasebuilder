@@ -156,7 +156,7 @@
       "saveFormat": {
         "version": 1,
         "shape": "{ version, environmentId, placements: [{ id, defId, theme, x, y }] }",
-        "compatibility": "Loaders must check version and migrate or reject gracefully. defIds and themeIds are stable strings — never rename published ids; deprecate instead."
+        "compatibility": "Old saves do not need to keep working (owner decision). Bump the version when the format changes; loaders reject what they cannot read gracefully (start screen, never a crash). Ids may be renamed or removed."
       },
       "exportImport": "Export downloads the same JSON as a .json file; import loads one. Unknown defIds on import are skipped with a friendly count shown to the player."
     },

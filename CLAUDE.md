@@ -22,9 +22,10 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 
 ## Hard rules
 - `src/core/` must stay DOM-free (pure logic; it's the tested layer).
-- Content ids (`module kind ids, def ids, theme ids, environment ids,
-  challenge ids, treasure ids`) are public and appear in players' save files: **never
-  rename or delete, only add.**
+- Old saves do NOT need to keep working (owner's call): content ids may be
+  renamed or removed and the save format changed without migrations. Just
+  bump the version, and make sure an unreadable save lands on the start
+  screen instead of crashing.
 - All sprite art is addressed by key `${kindId}_${w}x${h}_${themeId}`. Real
   PNGs in `public/art/modules/` (listed in `public/art/art-manifest.json`)
   override procedural placeholders. Never hardcode sprite pixel sizes —
@@ -40,7 +41,6 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
   see ARCHITECTURE). Themes are CONSTRUCTION, not tint — shells, flavor props,
   and key furniture all switch on the theme id. Kinds with `layer: "decor"`
   are 1×1 transparent props placed INSIDE rooms (see gdd.json → decorLayer).
-- Save format is versioned (`persistence/save.ts`); bump + migrate, never break.
 - Static environment painters (`render/environment.ts`) may only use
   `fillStyle`, `globalAlpha` and `fillRect` — they're recorded and replayed.
 - Input is Pointer Events only (touch parity). No HTML5 drag-and-drop, no
