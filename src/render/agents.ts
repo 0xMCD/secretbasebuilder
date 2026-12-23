@@ -16,7 +16,8 @@
  * does the thing — sleeps, sits, watches, swims, bounces, plays, tinkers —
  * then picks the next errand. A pet store adopts a pet that tags along.
  */
-import { ART_CELL, COLS, allSeams, entranceTarget, placementRect, seamPassable } from '../core/grid';
+import { ART_CELL, COLS, entranceTarget, placementRect } from '../core/grid';
+import { flood, isPole, passages, poleNode, POLE_KIND } from '../core/passages';
 import { getDef } from '../core/catalog';
 import type { EnvironmentDef, Placement } from '../core/types';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
@@ -25,7 +26,7 @@ import { sfx } from '../audio/sound';
 import { isCoreId } from '../core/coreShaft';
 import {
   activityTime, BEDTIME, chooseDestination, hopsFrom, KIND_ACTIVITY, nextHop, WAKE,
-  type Activity, type Candidate,
+  type Activity, type Candidate, type EnterCost,
 } from '../core/activities';
 import { spotSlots, type Spot, type SpotKind } from './spots';
 import { getSprite, peekSprite, variantForId } from './sprites';
@@ -34,6 +35,8 @@ import { callCar, carState, holdCar, shaftOf, syncElevators, topStop, updateElev
 const STAND_OFF = 48; // wall + floor band: feet sit on the visible floor (= elevators.STAND_OFF)
 const WALK_SPEED = 110; // world px/s
 const CLIMB_SPEED = 120;
+const SLIDE_SPEED = 400; // whoosh
+const SLIDE_FUN = 0.3; // chance of dropping everything to ride a pole in this room
 const MAX_AGENTS = 8;
 const SURFACE = '__surface';
 
@@ -46,6 +49,8 @@ interface Door {
 interface Hatch {
   x: number;
   toId: string;
+  /** Down a fireman pole: one-way, and fast. */
+  slide?: boolean;
 }
 interface RoomNode {
   id: string;
@@ -58,6 +63,8 @@ interface RoomNode {
   houseDoor?: number;
   /** Module kind (or 'surface') — elevators ding when someone arrives. */
   kind: string;
+  /** One landing of a fireman pole (each row is its own node: core/passages). */
+  pole?: boolean;
   /** The placement behind a regular room (not shafts / the surface). */
   place?: Placement;
   /** Its activity spots in world px (resolved lazily from the sprite). */
@@ -69,7 +76,7 @@ interface Agent {
   x: number;
   y: number;
   tx: number;
-  mode: 'idle' | 'walk' | 'climb' | 'away' | 'wait' | 'board' | 'ride' | 'act';
+  mode: 'idle' | 'walk' | 'climb' | 'away' | 'wait' | 'board' | 'ride' | 'act' | 'slide';
   /** Errand: the room node being headed for (null = just wandering). */
   goal: string | null;
   /** What to do there / what's being done now (mode 'act'). */
@@ -163,6 +170,22 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
   const node = (id: string) => shaftOf(id) ?? id;
   for (const p of walkable) {
     const rect = placementRect(p)!;
+    if (isPole(p)) {
+      for (let row = rect.y; row < rect.y + rect.h; row++) {
+        const id = poleNode(p.id, row);
+        rooms.set(id, {
+          id,
+          left: rect.x * ART_CELL + 40,
+          right: (rect.x + rect.w) * ART_CELL - 40,
+          floorY: (row + 1) * ART_CELL - STAND_OFF,
+          doors: [],
+          hatches: [],
+          kind: POLE_KIND,
+          pole: true,
+        });
+      }
+      continue;
+    }
     const id = node(p.id);
     const prev = rooms.get(id);
     const floorY = (rect.y + rect.h) * ART_CELL - STAND_OFF;
@@ -181,21 +204,21 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
       place: id === p.id ? p : undefined, // merged shafts aren't destinations
     });
   }
-  // seamPassable is the one shared rule: doorways only where both floors
-  // meet the seam; floors only open where a vertical connector touches.
-  for (const seam of allSeams(walkable)) {
-    const a = rooms.get(node(seam.aId));
-    const b = rooms.get(node(seam.bId));
-    if (!a || !b || a === b || !seamPassable(seam, walkable)) continue;
-    if (seam.orientation === 'vertical') {
+  // core/passages is the one shared rule: doorways only where both floors
+  // meet the seam, floors only open at vertical connectors, poles only go down.
+  for (const { from, to, oneWay, seam } of passages(walkable)) {
+    const a = rooms.get(node(from));
+    const b = rooms.get(node(to));
+    if (!a || !b || a === b) continue;
+    if (seam?.orientation === 'vertical') {
       const x = seam.x * ART_CELL;
       const y = (seam.y + seam.len) * ART_CELL - STAND_OFF;
       a.doors.push({ x, toId: b.id, y });
       b.doors.push({ x, toId: a.id, y });
     } else {
-      const x = (seam.x + seam.len / 2) * ART_CELL;
-      a.hatches.push({ x, toId: b.id });
-      b.hatches.push({ x, toId: a.id });
+      const x = seam ? (seam.x + seam.len / 2) * ART_CELL : (a.left + a.right) / 2;
+      a.hatches.push({ x, toId: b.id, slide: oneWay });
+      if (!oneWay) b.hatches.push({ x, toId: a.id });
     }
   }
   // The entrance shaft: hatch ⇄ the first room built under it.
@@ -216,13 +239,32 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
     });
     targetNode.hatches.push({ x: SHAFT_X, toId: SURFACE });
   }
-  links = new Map();
+  const relink = () => {
+    links = new Map();
+    for (const r of rooms.values()) {
+      links.set(r.id, [...new Set([...r.doors.map((d) => d.toId), ...r.hatches.map((h) => h.toId)])]);
+    }
+  };
+  relink();
+  // Nobody slides where they couldn't get back from (the player sees a
+  // "No way out" tag there instead of residents piling up at the bottom).
   for (const r of rooms.values()) {
-    links.set(r.id, [...new Set([...r.doors.map((d) => d.toId), ...r.hatches.map((h) => h.toId)])]);
+    r.hatches = r.hatches.filter((h) => !h.slide || flood(links, h.toId).has(r.id));
   }
+  relink();
 }
 
 // --- errands (P4.4) ---
+
+/** Routing costs: a pole is quick, an elevator means waiting for the car. */
+const enterCost: EnterCost = (id) => {
+  const kind = rooms.get(id)?.kind;
+  return kind === POLE_KIND ? 0.2 : kind === 'elevator' ? 1.6 : 1;
+};
+
+/** Somewhere to be born: not the lawn, the core shaft, a pole or a secret passage. */
+const isHome = (r: RoomNode): boolean =>
+  r.id !== SURFACE && !isCoreId(r.id) && !r.pole && r.kind !== 'secretdoor';
 
 /** A room's activity spots in world px: from the sprite if it's painted
  * (generating it if `force`), else null = unknown yet. */
@@ -262,7 +304,7 @@ function freeSlots(room: RoomNode, act: Activity): number {
 function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
   a.goal = null; // don't count ourselves as already headed somewhere
   const cands: Candidate[] = [];
-  for (const [id, hops] of hopsFrom(links, room.id)) {
+  for (const [id, hops] of hopsFrom(links, room.id, enterCost)) {
     const r = rooms.get(id);
     const ka = r?.place && KIND_ACTIVITY[r.kind];
     if (!r || !ka) continue;
@@ -277,7 +319,7 @@ function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
 /** The link out of `room` toward the errand's goal (door preferred on this floor). */
 function linkToward(a: Agent, room: RoomNode): { door?: Door; hatch?: Hatch } | null {
   if (!a.goal) return null;
-  const hop = nextHop(links, room.id, a.goal);
+  const hop = nextHop(links, room.id, a.goal, enterCost);
   if (!hop) return null;
   const doors = room.doors.filter((d) => d.toId === hop);
   if (doors.length > 0) {
@@ -354,7 +396,7 @@ function endAct(a: Agent): void {
 
 function spawnAgent(seedIndex: number): Agent {
   // born underground, in a real room (not the core shaft)
-  const ids = [...rooms.keys()].filter((id) => id !== SURFACE && !isCoreId(id));
+  const ids = [...rooms.values()].filter(isHome).map((r) => r.id);
   const room = rooms.get(ids[Math.floor(Math.random() * ids.length)])!;
   const spy = seedIndex % 3 === 0; // every third resident is on duty
   return {
@@ -395,7 +437,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   signature = sig;
   buildGraph(placements, env);
   claims.clear();
-  if (![...rooms.keys()].some((id) => id !== SURFACE && !isCoreId(id))) {
+  if (![...rooms.values()].some(isHome)) {
     agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
     return;
   }
@@ -422,7 +464,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
     }
     return spawnAgent(Math.floor(Math.random() * 3));
   });
-  const homes = [...rooms.keys()].filter((id) => id !== SURFACE && !isCoreId(id)).length;
+  const homes = [...rooms.values()].filter(isHome).length;
   const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
   while (agents.length < want) agents.push(spawnAgent(agents.length));
   agents.length = want;
@@ -461,7 +503,7 @@ function updatePets(dt: number): void {
       p.y = o.y;
       continue;
     }
-    if (o.mode === 'climb') {
+    if (o.mode === 'climb' || o.mode === 'slide') {
       p.pose = 'carried';
       p.x = o.x;
       p.y = o.y;
@@ -545,11 +587,45 @@ function rideOnward(a: Agent, room: RoomNode): void {
   }
 }
 
+/** On a pole landing: carry on down, or step off here. An errand decides;
+ * wanderers mostly ride it out. False = nothing to do but stand there. */
+function poleOnward(a: Agent, landing: RoomNode): boolean {
+  let { door, hatch }: { door?: Door; hatch?: Hatch } = linkToward(a, landing) ?? {};
+  if (!door && !hatch) {
+    const { doors, hatches } = landing;
+    if (hatches.length > 0 && (doors.length === 0 || Math.random() < 0.7)) hatch = hatches[0];
+    else if (doors.length > 0) door = doors[Math.floor(Math.random() * doors.length)];
+    else return false;
+  }
+  a.pendingDoor = door ?? null;
+  a.pendingHatch = door ? null : hatch!;
+  a.tx = door ? door.x : hatch!.x;
+  a.dir = a.tx >= a.x ? 1 : -1;
+  a.mode = 'walk';
+  if (!door && Math.abs(a.tx - a.x) < 1) goThroughHatch(a, hatch!); // already holding on
+  return true;
+}
+
+/** Leave through a floor/ceiling hatch: climb, or slide if it's a pole. */
+function goThroughHatch(a: Agent, hatch: Hatch): void {
+  a.pendingHatch = null;
+  const next = rooms.get(hatch.toId);
+  if (!next) return;
+  if (hatch.slide && !rooms.get(a.roomId)?.pole) sfx.slide(); // jumping on
+  a.mode = hatch.slide ? 'slide' : 'climb';
+  // going DOWN into a shaft stops at its head; the car does the rest
+  const key = next.kind === 'elevator' ? shaftOf(next.id) : null;
+  const head = key ? topStop(key) : null;
+  a.climbToY = head !== null && next.floorY > a.y && head > a.y ? head : next.floorY;
+  a.climbToId = next.id;
+}
+
 /** Arrived at a climb/ride destination: carry on with the pending errand. */
 function arrive(a: Agent, audible: boolean): void {
   a.roomId = a.climbToId;
   const room = rooms.get(a.roomId);
   if (room?.kind === 'elevator' && audible) sfx.ding();
+  if (room?.pole && poleOnward(a, room)) return;
   if (a.pendingHatch) {
     // rode up to the shaft head: now climb out through the hatch
     const next = rooms.get(a.pendingHatch.toId);
@@ -619,9 +695,21 @@ export function updateAgents(
         };
         // Purposeful errand first (always at bedtime): route to a room that's
         // for something, or start the activity if this is the room.
-        if (room.id !== SURFACE && !a.goal && (bedtime || Math.random() < 0.65)) pickGoal(a, room, bedtime);
+        const tempted = !bedtime && !room.pole && Math.random() < SLIDE_FUN;
+        const slide = tempted ? room.hatches.find((h) => h.slide) : undefined;
+        const poleDoor = tempted && !slide
+          ? room.doors.find((d) => rooms.get(d.toId)?.hatches.some((h) => h.slide && rooms.get(h.toId)?.pole))
+          : undefined;
+        if (room.id !== SURFACE && !slide && !poleDoor && !a.goal && (bedtime || Math.random() < 0.65)) pickGoal(a, room, bedtime);
         let errand = false;
-        if (room.id !== SURFACE && a.goal) {
+        if (slide || poleDoor) {
+          a.goal = null; // a pole! whatever it was can wait
+          a.act = null;
+          a.pendingHatch = slide ?? null;
+          a.pendingDoor = poleDoor ?? null;
+          a.tx = (slide ?? poleDoor)!.x;
+          errand = true;
+        } else if (room.id !== SURFACE && a.goal) {
           if (a.goal === room.id) {
             errand = startActivity(a, room);
           } else {
@@ -703,9 +791,10 @@ export function updateAgents(
           if (next) {
             a.roomId = next.id;
             a.y = door.y;
-            a.x = Math.min(next.right, Math.max(next.left, a.x));
+            if (next.pole && poleOnward(a, next)) continue; // grab the pole
             if (Math.abs(next.floorY - door.y) > 1) {
               // stepped into a shaft above its bottom: ride/climb down
+              a.x = Math.min(next.right, Math.max(next.left, a.x));
               if (next.kind === 'elevator') {
                 rideOnward(a, next);
                 continue;
@@ -714,6 +803,17 @@ export function updateAgents(
               a.climbToY = next.floorY;
               a.climbToId = next.id;
               continue;
+            }
+            if (next.kind === 'secretdoor') {
+              // no loitering in a secret passage: straight out the other side
+              const others = next.doors.filter((d) => d.toId !== room.id);
+              const on = linkToward(a, next)?.door ?? others[Math.floor(Math.random() * others.length)];
+              if (on) {
+                a.pendingDoor = on;
+                a.tx = on.x;
+                a.dir = a.tx >= a.x ? 1 : -1;
+                continue;
+              }
             }
             a.tx = next.left + Math.random() * (next.right - next.left);
             a.dir = a.tx >= a.x ? 1 : -1;
@@ -730,23 +830,18 @@ export function updateAgents(
               continue;
             }
           }
-          a.pendingHatch = null;
           if (next) {
-            a.mode = 'climb';
-            // climbing DOWN into a shaft stops at its head; the car does the rest
-            const key = next.kind === 'elevator' ? shaftOf(next.id) : null;
-            const head = key ? topStop(key) : null;
-            a.climbToY = head !== null && next.floorY > a.y && head > a.y ? head : next.floorY;
-            a.climbToId = next.id;
+            goThroughHatch(a, a.pendingHatch);
             continue;
           }
+          a.pendingHatch = null;
         }
         a.mode = 'idle';
         a.timer = 0.8 + Math.random() * 3;
       }
-    } else if (a.mode === 'climb') {
+    } else if (a.mode === 'climb' || a.mode === 'slide') {
       const dirY = a.climbToY > a.y ? 1 : -1;
-      a.y += CLIMB_SPEED * dt * dirY;
+      a.y += (a.mode === 'slide' ? SLIDE_SPEED : CLIMB_SPEED) * dt * dirY;
       if ((dirY === 1 && a.y >= a.climbToY) || (dirY === -1 && a.y <= a.climbToY)) {
         a.y = a.climbToY;
         arrive(a, audible(a));
@@ -945,11 +1040,11 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
       drawSleeper(c, a, now);
       continue;
     }
-    const dancing = party && a.mode !== 'climb';
+    const dancing = party && a.mode !== 'climb' && a.mode !== 'slide';
     const bounce = dancing ? Math.abs(Math.sin(a.phase * 1.6)) * 9 : 0;
     const step = Math.floor(a.phase / 1.6) % 2; // 2-frame walk/climb cycle
     const walking = a.mode === 'walk' || a.mode === 'board' || acting === 'play';
-    const x = Math.round(a.x);
+    const x = Math.round(a.mode === 'slide' ? a.x - a.dir * 17 : a.x); // beside the pole, arms round it
     let feet = Math.round(a.y - bounce);
     let shadowY: number | null = Math.round(a.y);
     let shadowW = 30;
@@ -989,6 +1084,14 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
     } else if (walking) {
       pose.legs = step === 0 ? [[-10, -20, 7, 20], [2, -22, 7, 20]] : [[-7, -22, 7, 20], [-1, -20, 7, 20]];
       pose.arms = step === 0 ? [[-14, -46, 5, 18], [9, -42, 5, 18]] : [[-14, -42, 5, 18], [9, -46, 5, 18]];
+    } else if (a.mode === 'slide') {
+      // hugging the pole, legs wrapped round, whoosh lines above
+      const m = (p: Part): Part => (a.dir === 1 ? p : [-p[0] - p[2], p[1], p[2], p[3]]);
+      pose.arms = [m([2, -54, 15, 5]), m([2, -42, 15, 5])];
+      pose.legs = [m([-6, -22, 7, 18]), m([2, -20, 12, 7])];
+      shadowY = null;
+      c.fillStyle = 'rgba(255,255,255,0.45)';
+      for (const [dx, len] of [[-20, 34], [-2, 50], [16, 30]]) c.fillRect(x + dx, feet - 100 - len, 4, len);
     } else if (a.mode === 'climb') {
       pose.legs = step === 0 ? [[-8, -24, 7, 20], [1, -20, 7, 20]] : [[-8, -20, 7, 20], [1, -24, 7, 20]];
       pose.arms = step === 0 ? [[-14, -60, 5, 16], [9, -56, 5, 16]] : [[-14, -56, 5, 16], [9, -60, 5, 16]];
@@ -1105,6 +1208,22 @@ function drawPet(c: CanvasRenderingContext2D, p: Pet, now: number): void {
     zee(c, Math.round(x + p.dir * 10), Math.round(y - 22 - t * 26), 6);
     c.globalAlpha = 1;
   }
+}
+
+/** Is anyone in, right by, or about to enter this bookcase door? */
+export function secretDoorInUse(id: string): boolean {
+  const room = rooms.get(id);
+  if (!room) return false;
+  const near = ART_CELL * 0.55;
+  const inside = (x: number) => x > room.left - near && x < room.right + near;
+  return (
+    agents.some((a) => {
+      if (a.roomId === id) return true;
+      if (Math.abs(a.y - room.floorY) > 4 || !inside(a.x) || a.mode !== 'walk') return false;
+      // coming in, or just out and still walking away
+      return a.pendingDoor?.toId === id || Math.sign(a.x - (room.left + room.right) / 2) === a.dir;
+    }) || pets.some((p) => Math.abs(p.y - room.floorY) < 4 && p.x > room.left - 40 && p.x < room.right + 40)
+  );
 }
 
 /** How many residents are currently home (for UI/curiosity). */

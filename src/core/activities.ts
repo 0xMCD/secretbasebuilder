@@ -7,7 +7,8 @@
  *    bounce / use / play) with an appeal weight;
  *  - at night, beds win — everyone heads to a bedroom; by day a nap is rare;
  *  - closer rooms are a little more tempting than far ones;
- *  - `nextHop` is a BFS over the graph's links (doors + hatches + shafts).
+ *  - `nextHop` is the cheapest way over the graph's links (doors, hatches,
+ *    shafts, one-way poles).
  */
 
 export type Activity = 'sleep' | 'sit' | 'watch' | 'swim' | 'bounce' | 'use' | 'play';
@@ -113,31 +114,46 @@ export function activityTime(kind: string, rand: () => number): number {
   return lo + rand() * (hi - lo);
 }
 
-/** Hop counts from `from` to every node it can reach. */
-export function hopsFrom(links: Map<string, string[]>, from: string): Map<string, number> {
-  const hops = new Map<string, number>([[from, 0]]);
-  const queue = [from];
-  for (let i = 0; i < queue.length; i++) {
-    const at = queue[i];
+/** Cost of stepping INTO a node (default 1 hop). Lets quick links (a pole)
+ * beat slow ones (waiting for the elevator). */
+export type EnterCost = (id: string) => number;
+const oneHop: EnterCost = () => 1;
+
+/** Travel cost from `from` to every node it can reach (Dijkstra; with the
+ * default cost, plain hop counts). Links may be one-way. */
+export function hopsFrom(links: Map<string, string[]>, from: string, enter: EnterCost = oneHop): Map<string, number> {
+  const best = new Map<string, number>([[from, 0]]);
+  const open = new Set([from]);
+  while (open.size > 0) {
+    let at = '';
+    for (const id of open) if (at === '' || best.get(id)! < best.get(at)!) at = id;
+    open.delete(at);
     for (const next of links.get(at) ?? []) {
-      if (hops.has(next)) continue;
-      hops.set(next, hops.get(at)! + 1);
-      queue.push(next);
+      const d = best.get(at)! + enter(next);
+      if (d >= (best.get(next) ?? Infinity)) continue;
+      best.set(next, d);
+      open.add(next);
     }
   }
-  return hops;
+  return best;
 }
 
-/** The neighbour of `from` on a shortest path to `to` (null if unreachable
- * or already there). */
-export function nextHop(links: Map<string, string[]>, from: string, to: string): string | null {
+/** The neighbour of `from` on a cheapest path to `to` (null if unreachable
+ * or already there). Follows link direction: never up a one-way pole. */
+export function nextHop(
+  links: Map<string, string[]>,
+  from: string,
+  to: string,
+  enter: EnterCost = oneHop,
+): string | null {
   if (from === to) return null;
-  const back = hopsFrom(links, to); // distances TO the goal
-  if (!back.has(from)) return null;
   let best: string | null = null;
+  let bestCost = Infinity;
   for (const next of links.get(from) ?? []) {
-    const d = back.get(next);
-    if (d !== undefined && (best === null || d < back.get(best)!)) best = next;
+    const rest = hopsFrom(links, next, enter).get(to);
+    if (rest === undefined || enter(next) + rest >= bestCost) continue;
+    best = next;
+    bestCost = enter(next) + rest;
   }
   return best;
 }

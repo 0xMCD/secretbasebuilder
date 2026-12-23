@@ -106,7 +106,7 @@ export function generateModuleSprite(
   const [glow, gctx] = layerCanvas(W, H);
   beginLights(gctx);
   setLightFloor(room.floor); // ceiling lamps throw a pool onto this floor
-  themeFlavor(pctx, room, pal, rng, themeId);
+  if (def.kind !== 'secretdoor') themeFlavor(pctx, room, pal, rng, themeId);
   getPainter(def.kind)(pctx, room, pal, rng, def, themeId);
   dressWalls(props, room, pal, rng, def, themeId); // decor into bare wall spans
   setLightFloor(null);

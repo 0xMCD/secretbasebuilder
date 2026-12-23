@@ -6,11 +6,13 @@
  * ghost preview → grid hint → selection → label overlay.
  */
 import {
-  ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, canPlace, placementRect, seamPassable,
-} from '../core/grid';
+  ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, canPlace, placementRect, seamPassable, type PlacementSeam } from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import { drawCarsBack, drawCarsFront } from './elevators';
-import { strandedIds } from '../core/routes';
+import { drawPole, drawPoleMat } from './procedural/roomsOps';
+import { drawSecretDoors, isSecret, secretDebug } from './secrets';
+import { POLE_KIND } from '../core/passages';
+import { accessIssues, type AccessIssue } from '../core/routes';
 import { withCore } from '../core/coreShaft';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
@@ -251,11 +253,11 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
       __drawMs: number[];
       __spriteStats: typeof spriteCacheStats;
       __setClock: (seconds: number) => void;
-      __agents: typeof agentDebug;
+      __agents: () => object;
     };
     w.__drawMs = perfBuf;
     w.__spriteStats = spriteCacheStats;
-    w.__agents = agentDebug;
+    w.__agents = () => ({ ...agentDebug(), secrets: secretDebug() });
     // Jump the animation clock (60 = midnight) to inspect night lighting.
     w.__setClock = (seconds: number) => {
       startTime = performance.now() - seconds * 1000;
@@ -366,6 +368,7 @@ function draw(): void {
   if (smooth) c.imageSmoothingQuality = 'medium';
   for (const p of visibleRooms) drawPlacementSprite(c, p, now);
   drawConnectors(c, roomPlacements);
+  drawSecretDoors(c, roomPlacements, dt, visible, (seam) => drawSideSeam(c, seam, roomPlacements));
   drawEntranceOpening(c, roomPlacements);
   for (const p of decorPlacements) if (visible(p)) drawPlacementSprite(c, p, now);
   c.imageSmoothingEnabled = false;
@@ -556,6 +559,29 @@ function isVerticalConnector(placements: Placement[], id: string): boolean {
   return !!def && VERTICAL_KINDS.has(def.kind);
 }
 
+/**
+ * ONE doorway per side seam, at the floor line of the seam's bottom row —
+ * rooms connect where you'd walk through, nowhere else.
+ */
+function drawSideSeam(c: CanvasRenderingContext2D, seam: PlacementSeam, placements: Placement[]): void {
+  const u = ART_CELL / 128;
+  const a = placements.find((p) => p.id === seam.aId)!;
+  const b = placements.find((p) => p.id === seam.bId)!;
+  const left = a.x < seam.x ? a : b;
+  const right = left === a ? b : a;
+  const lDef = getDef(left.defId)!;
+  const rDef = getDef(right.defId)!;
+  const lp = getTheme(left.theme)!.palette;
+  const rp = getTheme(right.theme)!.palette;
+  const yFloor = (seam.y + seam.len) * ART_CELL - 24 * u;
+  drawDoorway(c, seam.x * ART_CELL, yFloor, lp, rp, u);
+  // elevator landing: a call-button plate on the room side of the door
+  if (!isSecret(left) && !isSecret(right) && (lDef.kind === 'elevator') !== (rDef.kind === 'elevator')) {
+    const side = lDef.kind === 'elevator' ? 1 : -1; // panel goes on the non-shaft side
+    drawCallPanel(c, seam.x * ART_CELL + side * 26 * u, yFloor, side === 1 ? rp : lp, u);
+  }
+}
+
 /** Pure connector pass over ART_CELL world space — also used by snapshot export. */
 export function drawConnectors(c: CanvasRenderingContext2D, placements: Placement[]): void {
   for (const seam of allSeams(placements)) {
@@ -564,13 +590,10 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
     const u = ART_CELL / 128;
     if (!seamPassable(seam, placements)) continue; // solid wall / floor
     if (seam.orientation === 'vertical') {
-      // ONE doorway per seam, at the floor line of the seam's bottom row —
-      // rooms connect where you'd walk through, nowhere else.
       const a = placements.find((p) => p.id === seam.aId)!;
       const b = placements.find((p) => p.id === seam.bId)!;
       const left = a.x < seam.x ? a : b;
       const right = left === a ? b : a;
-      const yTop = (seam.y + seam.len - 1) * ART_CELL;
       const lDef = getDef(left.defId)!;
       const rDef = getDef(right.defId)!;
       if (lDef.kind === 'hallway' && rDef.kind === 'hallway') {
@@ -585,15 +608,8 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
         c.drawImage(rImg, strip, (seam.y - right.y) * ART_CELL, strip, ART_CELL, sx, seam.y * ART_CELL, strip, ART_CELL);
         continue;
       }
-      const lp = getTheme(left.theme)!.palette;
-      const rp = getTheme(right.theme)!.palette;
-      const yFloor = yTop + ART_CELL - 24 * u;
-      drawDoorway(c, seam.x * ART_CELL, yFloor, lp, rp, u);
-      // elevator landing: a call-button plate on the room side of the door
-      if ((lDef.kind === 'elevator') !== (rDef.kind === 'elevator')) {
-        const side = lDef.kind === 'elevator' ? 1 : -1; // panel goes on the non-shaft side
-        drawCallPanel(c, seam.x * ART_CELL + side * 26 * u, yFloor, side === 1 ? rp : lp, u);
-      }
+      if (isSecret(left) || isSecret(right)) continue; // looks solid: render/secrets.ts
+      drawSideSeam(c, seam, placements);
     } else if (
       isVerticalConnector(placements, seam.aId) &&
       isVerticalConnector(placements, seam.bId)
@@ -616,7 +632,7 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
       const kind = getDef(lower.defId)?.kind;
       const upDef = getDef(upper.defId)!;
       const loDef = getDef(lower.defId)!;
-      if ((kind === 'elevator' || kind === 'ladder') && upDef.h >= 2 && loDef.h >= 2) {
+      if ((kind === 'elevator' || kind === 'ladder' || kind === POLE_KIND) && upDef.h >= 2 && loDef.h >= 2) {
         // Clone the shaft's own mid-row wall over the joint (same row-relative
         // band one row away, where there's no ceiling/floor band) so stacked
         // segments read as one seamless shaft.
@@ -654,6 +670,7 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
           c.fillRect(cxm - 16, ry, 32, 5);
         }
       }
+      if (kind === POLE_KIND || upDef.kind === POLE_KIND) drawPole(c, cxm, y - reach, y + reach, loPal);
       // elevators: the live cab draws its own cables (render/elevators.ts)
       // stairs need nothing extra: the open well reads on its own
     } else if (
@@ -664,6 +681,28 @@ export function drawConnectors(c: CanvasRenderingContext2D, placements: Placemen
       // ladderway through the floor at the middle of the overlap.
       const hx = Math.round((seam.x + seam.len / 2) * ART_CELL);
       const y = seam.y * ART_CELL;
+      const a = placements.find((p) => p.id === seam.aId)!;
+      const b = placements.find((p) => p.id === seam.bId)!;
+      const [upper, lower] = a.y < b.y ? [a, b] : [b, a];
+      const poleSide = [upper, lower].find((p) => getDef(p.defId)?.kind === POLE_KIND);
+      if (poleSide) {
+        // a round hole with the pole through it; below, it runs on down to
+        // the room's floor so sliders have something to hold
+        const pal = getTheme(poleSide.theme)!.palette;
+        c.fillStyle = SEAM_DARK;
+        c.fillRect(hx - 30 * u, y - 24 * u, 60 * u, 32 * u);
+        const foot = poleSide === upper ? (lower.y + getDef(lower.defId)!.h) * ART_CELL - 24 * u : y + 8 * u;
+        drawPole(c, hx, poleSide === upper ? y - 24 * u : y - 64 * u, foot, pal);
+        for (const ry of [y - 27 * u, y + 7 * u]) {
+          c.fillStyle = '#101418'; // hole rims
+          c.fillRect(hx - 32 * u, ry - u, 64 * u, 6 * u);
+          c.fillStyle = pal.trim;
+          c.fillRect(hx - 31 * u, ry, 24 * u, 4 * u);
+          c.fillRect(hx + 7 * u, ry, 24 * u, 4 * u);
+        }
+        if (poleSide === upper) drawPoleMat(c, hx, foot);
+        continue;
+      }
       c.fillStyle = SEAM_DARK;
       c.fillRect(hx - 16 * u, y - 24 * u, 32 * u, 48 * u);
       c.fillStyle = SEAM_EDGE;
@@ -766,6 +805,7 @@ function drawSelection(c: CanvasRenderingContext2D, cam: Camera): void {
  * after a grace period, so auto-dig gets to connect fresh rooms first. */
 let strandedFor: Placement[] | null = null;
 let strandedList: string[] = [];
+let strandedIssues = new Map<string, AccessIssue>();
 const strandedSince = new Map<string, number>();
 const STRANDED_GRACE_MS = 1400;
 
@@ -773,7 +813,8 @@ function drawStranded(c: CanvasRenderingContext2D, cam: Camera, now: number): vo
   const { placements } = getState();
   if (placements !== strandedFor) {
     strandedFor = placements;
-    strandedList = strandedIds(placements);
+    strandedIssues = accessIssues(placements);
+    strandedList = [...strandedIssues.keys()];
     for (const id of [...strandedSince.keys()]) if (!strandedList.includes(id)) strandedSince.delete(id);
     for (const id of strandedList) if (!strandedSince.has(id)) strandedSince.set(id, now);
   }
@@ -792,7 +833,7 @@ function drawStranded(c: CanvasRenderingContext2D, cam: Camera, now: number): vo
     const top = (p.y * ART_CELL - cam.offsetY) * cam.zoom;
     if (cx < -80 || cx > viewW + 80 || top < -40 || top > viewH + 40) continue;
     const bob = Math.sin(now / 400) * 2;
-    const text = 'No way in';
+    const text = strandedIssues.get(id) === 'out' ? 'No way out' : 'No way in';
     const w = c.measureText(text).width + 34;
     const y = top + 16 + bob;
     c.fillStyle = 'rgba(20,14,10,0.88)';

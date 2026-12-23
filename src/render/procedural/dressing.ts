@@ -19,7 +19,7 @@ interface Item {
 }
 
 /** Kinds that are shafts, tanks or walls of their own — never dressed. */
-const SKIP = new Set(['elevator', 'ladder', 'stairs', 'aquarium']);
+const SKIP = new Set(['elevator', 'ladder', 'stairs', 'firepole', 'secretdoor', 'aquarium']);
 
 const frame = (ctx: Ctx, color: string, x: number, y: number, w: number, h: number, t = 4) => {
   r(ctx, color, x, y, w, h);

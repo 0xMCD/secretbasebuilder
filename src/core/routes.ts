@@ -6,7 +6,9 @@
  * connectors. The base's ANCHOR is the core shaft under the surface hatch
  * (core/coreShaft — every function here adds it to the placements itself),
  * or in an old save whose hatch column is built over, the room under the
- * hatch; a room is STRANDED when residents can't walk to it from the anchor.
+ * hatch; a room is STRANDED when residents can't walk to it from the anchor
+ * AND back. The return trip matters because fireman poles are one-way
+ * (core/passages): a pole is a shortcut, never a room's only connection.
  *
  * planConnection finds the cheapest run of new connector pieces — hallways
  * along a floor, ladders/elevators up and down — that joins a stranded room
@@ -14,41 +16,14 @@
  */
 import { CONNECTOR_KINDS, getDef, VERTICAL_KINDS } from './catalog';
 import { isCoreId, withCore } from './coreShaft';
-import { allSeams, canPlace, COLS, entranceTarget, GROUND_ROW, HATCH_COL, ROWS, seamPassable } from './grid';
+import { canPlace, COLS, entranceTarget, GROUND_ROW, HATCH_COL, ROWS } from './grid';
+import { flood, isPole, nodeAt, nodesOf, passageLinks, roundTrip } from './passages';
 import type { DefId, Placement } from './types';
 
 const isRoom = (p: Placement) => {
   const def = getDef(p.defId);
   return !!def && def.layer !== 'decor';
 };
-
-/** Connected components of the passage graph, keyed by placement id. */
-function componentOf(rooms: Placement[]): Map<string, number> {
-  const adj = new Map<string, string[]>();
-  for (const p of rooms) adj.set(p.id, []);
-  for (const seam of allSeams(rooms)) {
-    if (!seamPassable(seam, rooms)) continue;
-    adj.get(seam.aId)?.push(seam.bId);
-    adj.get(seam.bId)?.push(seam.aId);
-  }
-  const comp = new Map<string, number>();
-  let n = 0;
-  for (const p of rooms) {
-    if (comp.has(p.id)) continue;
-    const stack = [p.id];
-    comp.set(p.id, n);
-    while (stack.length > 0) {
-      for (const next of adj.get(stack.pop()!) ?? []) {
-        if (!comp.has(next)) {
-          comp.set(next, n);
-          stack.push(next);
-        }
-      }
-    }
-    n++;
-  }
-  return comp;
-}
 
 /** The room the base grows from: the core shaft / whatever is under the
  * hatch, else the first one built. */
@@ -57,20 +32,38 @@ export function anchorRoom(placements: Placement[]): Placement | null {
   return entranceTarget(rooms) ?? rooms[0] ?? null;
 }
 
-/** Ids of rooms residents can reach from the anchor. */
-export function reachableIds(placements: Placement[]): Set<string> {
+/** What's wrong with a module's access: residents can't get in, or (at the
+ * bottom of a one-way fireman pole) can't get back out. */
+export type AccessIssue = 'in' | 'out';
+
+/** Every module residents can't come AND go from (decor excluded). */
+export function accessIssues(placements: Placement[]): Map<string, AccessIssue> {
   const rooms = withCore(placements).filter(isRoom);
+  const issues = new Map<string, AccessIssue>();
   const anchor = anchorRoom(rooms);
-  if (!anchor) return new Set();
-  const comp = componentOf(rooms);
-  const c = comp.get(anchor.id);
-  return new Set(rooms.filter((p) => comp.get(p.id) === c).map((p) => p.id));
+  if (!anchor) return issues;
+  const links = passageLinks(rooms);
+  const start = nodesOf(anchor)[0];
+  const into = flood(links.out, start);
+  const outOf = flood(links.back, start);
+  for (const p of rooms) {
+    if (isCoreId(p.id)) continue;
+    const nodes = nodesOf(p); // a pole: in at any landing, out from the bottom
+    if (!nodes.some((n) => into.has(n))) issues.set(p.id, 'in');
+    else if (!outOf.has(nodes[nodes.length - 1])) issues.set(p.id, 'out');
+  }
+  return issues;
 }
 
-/** Rooms with no way in from the anchor (decor excluded). */
+/** Ids of rooms residents can walk to from the anchor and back again. */
+export function reachableIds(placements: Placement[]): Set<string> {
+  const issues = accessIssues(placements);
+  return new Set(withCore(placements).filter((p) => isRoom(p) && !issues.has(p.id)).map((p) => p.id));
+}
+
+/** Rooms without a round trip to the anchor (decor excluded). */
 export function strandedIds(placements: Placement[]): string[] {
-  const ok = reachableIds(placements);
-  return placements.filter((p) => isRoom(p) && !isCoreId(p.id) && !ok.has(p.id)).map((p) => p.id);
+  return [...accessIssues(placements).keys()];
 }
 
 export interface PlannedPiece {
@@ -96,6 +89,9 @@ interface RoomBox {
   w: number;
   h: number;
   vertical: boolean;
+  /** One-way pole: only its side doors count as a real (two-way) link. */
+  pole: boolean;
+  nodeAt: (row: number) => string;
 }
 
 /**
@@ -108,16 +104,21 @@ export function planConnection(placements: Placement[], targetId: string, maxCel
   const target = rooms.find((p) => p.id === targetId);
   const anchor = anchorRoom(rooms);
   if (!target || !anchor) return null;
-  const comp = componentOf(rooms);
-  const goalComp = comp.get(anchor.id)!;
-  const startComp = comp.get(target.id)!;
-  if (goalComp === startComp) return [];
+  const issue = accessIssues(placements).get(targetId);
+  if (!issue) return [];
+  // Join two groups of rooms that each already come and go freely. (A pole
+  // that can be entered but not left is joined at its foot.)
+  const links = passageLinks(rooms);
+  const goalComp = roundTrip(links, nodesOf(anchor)[0]);
+  const targetNodes = nodesOf(target);
+  const targetNode = targetNodes[issue === 'out' ? targetNodes.length - 1 : 0];
+  const startComp = roundTrip(links, targetNode);
 
   // occupancy: which room box covers each cell
   const occ: (RoomBox | null)[] = new Array(COLS * ROWS).fill(null);
   for (const p of rooms) {
     const def = getDef(p.defId)!;
-    const box: RoomBox = { id: p.id, x: p.x, y: p.y, w: def.w, h: def.h, vertical: VERTICAL_KINDS.has(def.kind) };
+    const box: RoomBox = { id: p.id, x: p.x, y: p.y, w: def.w, h: def.h, vertical: VERTICAL_KINDS.has(def.kind), pole: isPole(p), nodeAt: (row) => nodeAt(p, row) };
     for (let y = p.y; y < p.y + def.h; y++) for (let x = p.x; x < p.x + def.w; x++) occ[y * COLS + x] = box;
   }
   const inside = (x: number, y: number) => x >= 0 && x < COLS && y >= GROUND_ROW && y < ROWS;
@@ -127,16 +128,16 @@ export function planConnection(placements: Placement[], targetId: string, maxCel
 
   /** Cheapest way a new piece of type t at (x,y) opens onto component `c`:
    * 0 by a side door, HATCH through a floor, Infinity if it doesn't. */
-  const openCost = (x: number, y: number, t: number, c: number): number => {
+  const openCost = (x: number, y: number, t: number, c: Set<string>): number => {
     for (const dx of [-1, 1]) {
       const r = roomAt(x + dx, y);
       // side door: at that room's floor (its bottom row) — or any row of a shaft
-      if (r && comp.get(r.id) === c && (r.vertical || y === r.y + r.h - 1)) return 0;
+      if (r && c.has(r.nodeAt(y)) && (r.vertical || y === r.y + r.h - 1)) return 0;
     }
     for (const dy of [-1, 1]) {
       const r = roomAt(x, y + dy);
       // through a floor: only if one side is a vertical connector
-      if (r && comp.get(r.id) === c && (t === V || r.vertical)) return HATCH;
+      if (r && !r.pole && c.has(r.id) && (t === V || r.vertical)) return HATCH;
     }
     return Infinity;
   };
@@ -222,7 +223,8 @@ export function planConnection(placements: Placement[], targetId: string, maxCel
     if (!def || !canPlace(next, def, pc.x, pc.y)) return null;
     next = [...next, { id: `__plan${i}`, defId: pc.defId, theme: target.theme, x: pc.x, y: pc.y }];
   }
-  return reachableIds(next).has(targetId) ? pieces : null;
+  const joined = roundTrip(passageLinks(withCore(next).filter(isRoom)), nodesOf(anchor)[0]);
+  return joined.has(targetNode) ? pieces : null;
 }
 
 /** Route cells → placements: shaft runs become ladders (1–2 tall) or stacked

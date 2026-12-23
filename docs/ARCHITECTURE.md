@@ -128,7 +128,7 @@ localStorage) and the inspector's Connect button calls it on demand.
 through the current transform like FxHints and cached with the sprite
 (`SpriteEntry.spots`; PNG overrides have none). `core/activities.ts` (pure,
 tested) maps room kinds → activities, picks destinations (`chooseDestination`,
-beds only at bedtime) and routes (`nextHop`, BFS over the agent graph's
+beds only at bedtime) and routes (`nextHop`, cheapest path over the agent graph's
 links). agents.ts claims spot slots (`${node}:${spot}:${slot}`), reads spots
 lazily (`peekSprite` while choosing, `getSprite` on arrival), draws the
 poses, and runs pets. The renderer passes the day/night clock
@@ -177,6 +177,17 @@ windows light up) → excavation rims → entrance shaft → night glow → modu
 sprites (new placements scale-pop for 200ms) → **connection seams** →
 entrance opening → decor props → ambient fx overlays (`render/fx.ts`) →
 inhabitants → reactions → ghost preview → selection outline → label overlay.
+
+**Direction (`core/passages.ts`)** sits on top of passability: the directed
+graph of who can go where, used by routes and residents alike. Modules are
+one node each, except a fireman pole (`firepole`), which is one node per row
+(`poleNode(id, row)`) linked downward only. "Connected" means a ROUND TRIP to
+the anchor; `accessIssues` says whether a room has no way `in` or no way
+`out`. Residents skip slides they couldn't return from.
+
+**Bookcase doors (`render/secrets.ts`):** the `secretdoor` sprite is the shut
+bookcase and `drawConnectors` leaves its seams solid, so static output keeps
+the secret; `drawSecretDoors` swings it open live while `secretDoorInUse`.
 
 **Passability (`core/grid.ts: seamPassable`)** is ONE rule shared by the seam
 renderer, the resident graph and the challenge checker: side-by-side rooms

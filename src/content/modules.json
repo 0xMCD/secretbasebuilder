@@ -485,6 +485,24 @@
       "tags": ["lift", "vertical", "connector"],
       "blurb": "Connects the depths. Going down.",
       "sizes": [ { "w": 1, "h": 2 }, { "w": 1, "h": 3 } ]
+    },
+    {
+      "id": "secretdoor",
+      "name": "Bookcase Door",
+      "category": "infrastructure",
+      "rarity": "rare",
+      "tags": ["connector", "secret", "hidden", "bookcase", "books"],
+      "blurb": "Just an ordinary bookcase. Nothing behind it. Honest!",
+      "sizes": [ { "w": 1, "h": 1 } ]
+    },
+    {
+      "id": "firepole",
+      "name": "Fireman Pole",
+      "category": "infrastructure",
+      "rarity": "uncommon",
+      "tags": ["connector", "vertical", "pole", "slide", "one-way"],
+      "blurb": "Whoosh! The fastest way down. (Only down.)",
+      "sizes": [ { "w": 1, "h": 2 }, { "w": 1, "h": 3 } ]
     }
   ]
 }

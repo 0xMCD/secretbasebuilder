@@ -1,11 +1,12 @@
 /**
  * Painters: secret-ops & infrastructure rooms (256 art px per cell).
- * lab · command · vault · garage · racegarage · elevator · silo
+ * lab · command · vault · garage · racegarage · elevator · silo · firepole · secretdoor
  */
 import { fx } from '../fx';
 import {
   barrel, disc, figure, halo, hl, pixelText, r, ring, sh, shadow, wallScreen, type Ctx, type Painter,
 } from './kit';
+import type { ThemePalette } from '../../core/types';
 
 export const labP: Painter = (ctx, room, pal, rng) => {
   // warning stripe floor edge
@@ -789,4 +790,149 @@ export const ladderP: Painter = (ctx, room, pal) => {
     r(ctx, x % 40 < 20 ? '#ffd166' : '#14181d', x, room.floor - 5, 16, 5);
   }
   halo(ctx, pal.glow, cx - 12, room.y + 2, 24, 10, 0.2);
+};
+
+/** The pole itself — shared with the renderer, which runs it through floors.
+ * Polished brass/steel/gold: a hot highlight down one side, dark other edge. */
+export function drawPole(ctx: Ctx, cx: number, y0: number, y1: number, pal: ThemePalette): void {
+  const h = y1 - y0;
+  const brass = pal.accent === '#f5c542' || pal.glow === '#ffdda6' || pal.glow === '#ffd166';
+  r(ctx, '#101418', cx - 8, y0, 16, h);
+  r(ctx, brass ? '#b9822a' : '#8794a0', cx - 6, y0, 12, h);
+  r(ctx, brass ? '#f0bd55' : '#c4d0da', cx - 5, y0, 6, h);
+  r(ctx, '#fff8e6', cx - 3, y0, 2, h);
+  r(ctx, brass ? '#7a5218' : '#55626e', cx + 4, y0, 2, h);
+}
+
+/** Squashy landing mat at the foot of a pole. */
+export function drawPoleMat(ctx: Ctx, cx: number, floor: number): void {
+  r(ctx, '#101418', cx - 52, floor - 14, 104, 14);
+  r(ctx, '#d8453a', cx - 50, floor - 12, 100, 11);
+  r(ctx, '#f07a62', cx - 50, floor - 12, 100, 3);
+  r(ctx, '#ffd166', cx - 34, floor - 12, 8, 11);
+  r(ctx, '#ffd166', cx + 26, floor - 12, 8, 11);
+}
+
+/** Fireman pole: open shaft, a jump-off ledge on every upper floor, one
+ * gleaming pole and a mat to land on. */
+export const firepoleP: Painter = (ctx, room, pal, _rng, _def, theme) => {
+  const cx = room.x + room.w / 2;
+  sh(ctx, cx - 44, room.y, 88, room.h, 0.2); // the drop reads darker
+  // down-arrows on the back wall: this way only
+  for (let fy = room.floor; fy > room.y + 100; fy -= 256) {
+    for (const ax of [cx - 74, cx + 74]) {
+      for (let k = 0; k < 2; k++) {
+        const ay = fy - 128 + k * 16;
+        r(ctx, '#ffd166', ax - 9, ay, 6, 5);
+        r(ctx, '#ffd166', ax + 3, ay, 6, 5);
+        r(ctx, '#ffd166', ax - 5, ay + 4, 10, 5);
+        r(ctx, '#ffd166', ax - 2, ay + 8, 4, 4);
+      }
+    }
+  }
+  // ledges (every floor but the bottom one), with a rounded lip + rail
+  const slab = theme === 'cozy' || theme === 'fantasy' ? pal.furniture : pal.floor;
+  for (let fy = room.floor - 256; fy > room.y; fy -= 256) {
+    for (const side of [-1, 1]) {
+      const inner = cx + side * 34;
+      const lx = side < 0 ? room.x : inner;
+      const lw = side < 0 ? inner - room.x : room.x + room.w - inner;
+      r(ctx, slab, lx, fy, lw, 18);
+      hl(ctx, lx, fy, lw, 3, 0.3);
+      sh(ctx, lx, fy + 13, lw, 5, 0.35);
+      for (let i = 0; i * 12 < lw; i++) r(ctx, i % 2 ? '#14181d' : '#ffd166', lx + i * 12, fy + 5, Math.min(12, lw - i * 12), 4);
+      r(ctx, pal.trim, side < 0 ? inner - 6 : inner, fy, 6, 22); // lip
+      r(ctx, pal.furnitureDark, side < 0 ? room.x : room.x + room.w - 22, fy + 18, 22, 8); // bracket
+    }
+  }
+  drawPole(ctx, cx, room.y, room.floor - 8, pal);
+  r(ctx, pal.furnitureDark, cx - 18, room.y, 36, 10); // ceiling collar
+  r(ctx, pal.glow, cx - 18, room.y, 36, 2);
+  drawPoleMat(ctx, cx, room.floor);
+};
+
+/** Bookcase door, shut: wall to wall books, not a hint of a door — except one
+ * red book that sticks out a little further than the rest. */
+export const secretdoorP: Painter = (ctx, room, pal, rng, _def, theme) => {
+  const { x, y, w } = room;
+  const h = room.floor - y;
+  const wood = { tech: '#2c3d4e', fantasy: '#5a3b2a', realistic: '#6b4a30', cozy: '#8f5d33', glam: '#f3dbe8' }[theme] ?? pal.furniture;
+  const back = { tech: '#111b25', fantasy: '#24161a', realistic: '#2b1e15', cozy: '#40261a', glam: '#5a2c4e' }[theme] ?? pal.furnitureDark;
+  const edge = { tech: pal.accent, fantasy: '#ffd166', realistic: '#c39a5f', cozy: '#d9a566', glam: '#f5c542' }[theme] ?? pal.trim;
+  const books = {
+    tech: ['#38e1ff', '#7e93a8', '#2f8fb0', '#a8f4ff', '#516a80'],
+    fantasy: ['#7a2f4a', '#3f5a3a', '#b678ff', '#8a6a2c', '#34406e'],
+    realistic: ['#7a3b2e', '#2f4a5c', '#4d5a34', '#a8874e', '#3a3a42'],
+    cozy: ['#c8553d', '#e8a13c', '#5d8a66', '#3e6e8e', '#f0d9a8'],
+    glam: ['#f0a5d8', '#ffe9f4', '#b06fa0', '#f5c542', '#8fd3e8'],
+  }[theme] ?? [pal.accent, pal.trim, pal.glow];
+  r(ctx, back, x, y, w, h);
+  // carcass: cornice, sides, plinth, centre post
+  r(ctx, wood, x, y, w, 16);
+  r(ctx, edge, x, y + 13, w, 3);
+  r(ctx, wood, x, y, 12, h);
+  r(ctx, wood, x + w - 12, y, 12, h);
+  r(ctx, wood, x + w / 2 - 5, y, 10, h);
+  r(ctx, wood, x, room.floor - 14, w, 14);
+  hl(ctx, x, y, w, 3, 0.25);
+  hl(ctx, x, y, 3, h, 0.2);
+  sh(ctx, x + w - 4, y, 4, h, 0.25);
+  sh(ctx, x, room.floor - 14, w, 3, 0.3);
+
+  const rows = 4;
+  const rowH = (h - 16 - 14) / rows;
+  const bays = [[x + 12, w / 2 - 17], [x + w / 2 + 5, w / 2 - 17]] as const;
+  for (let row = 0; row < rows; row++) {
+    const top = y + 16 + row * rowH;
+    const base = top + rowH - 6;
+    bays.forEach(([bx, bw], bay) => {
+      r(ctx, wood, bx, base, bw, 6); // shelf
+      hl(ctx, bx, base, bw, 2, 0.25);
+      sh(ctx, bx, top, bw, 5, 0.35);
+      const secret = row === 1 && bay === 1;
+      const nook = !secret && (row + bay * 2) % 4 === 2; // a trinket instead of the last few books
+      let at = bx + 3;
+      const end = bx + bw - (nook ? 32 : 4);
+      while (at < end - 7) {
+        const tw = Math.min(rng.int(8, 14), end - at);
+        const th = rng.int(Math.round(rowH * 0.55), Math.round(rowH * 0.8) - 2);
+        const isRed = secret && at > bx + bw * 0.4 && at < bx + bw * 0.4 + 15;
+        const color = isRed ? '#e23b34' : books[rng.int(0, books.length - 1)];
+        const bh = isRed ? Math.round(rowH * 0.8) : th;
+        r(ctx, color, at, base - bh, tw, bh);
+        hl(ctx, at, base - bh, 2, bh, 0.25);
+        sh(ctx, at + tw - 2, base - bh, 2, bh, 0.35);
+        r(ctx, isRed ? '#ffd166' : 'rgba(255,255,255,0.35)', at + 2, base - bh + 5, tw - 4, 2);
+        r(ctx, isRed ? '#ffd166' : 'rgba(255,255,255,0.35)', at + 2, base - 7, tw - 4, 2);
+        at += tw + 1;
+      }
+      if (nook) {
+        const tx = bx + bw - 17;
+        if (theme === 'tech') {
+          r(ctx, '#0c1820', tx - 11, base - 24, 22, 20); // little terminal
+          r(ctx, pal.accent, tx - 8, base - 20, 12, 3);
+          r(ctx, pal.accent, tx - 8, base - 14, 8, 3);
+          r(ctx, pal.trim, tx - 5, base - 4, 10, 4);
+        } else if (theme === 'fantasy') {
+          disc(ctx, '#7dffb0', tx, base - 9, 9); // potion
+          r(ctx, '#d8e6ea', tx - 3, base - 26, 6, 10);
+          r(ctx, '#8a5a34', tx - 4, base - 29, 8, 5);
+        } else if (theme === 'realistic') {
+          disc(ctx, '#4b86a8', tx, base - 17, 10); // globe
+          r(ctx, '#5d9a5a', tx - 5, base - 22, 7, 6);
+          r(ctx, '#c39a5f', tx - 2, base - 7, 4, 4);
+          r(ctx, '#c39a5f', tx - 8, base - 3, 16, 3);
+        } else if (theme === 'glam') {
+          r(ctx, '#f5c542', tx - 9, base - 28, 18, 14); // trophy cup
+          r(ctx, '#fff3c2', tx - 7, base - 26, 3, 9);
+          r(ctx, '#f5c542', tx - 2, base - 14, 4, 9);
+          r(ctx, '#f5c542', tx - 8, base - 5, 16, 5);
+        } else {
+          r(ctx, '#c8643c', tx - 9, base - 12, 18, 12); // potted plant
+          disc(ctx, '#5d9a5a', tx - 5, base - 18, 7);
+          disc(ctx, '#74b56c', tx + 5, base - 20, 7);
+        }
+      }
+    });
+  }
 };

@@ -162,6 +162,18 @@ export const sfx = {
     if (!throttle('step', 280)) return;
     noise(0.05, { freq: 900 + Math.random() * 400, q: 2, vol: 0.035 });
   },
+  /** Down the fireman pole: a falling whoosh. */
+  slide(): void {
+    if (!throttle('slide', 900)) return;
+    noise(0.7, { freq: 1800, q: 1.2, vol: 0.09, sweepTo: 300 });
+    tone(720, 0.6, { type: 'sine', vol: 0.05, glide: 0.35 });
+  },
+  /** A bookcase swinging on old hinges. */
+  creak(): void {
+    if (!throttle('creak', 700)) return;
+    tone(150, 0.32, { type: 'sawtooth', vol: 0.025, glide: 1.5 });
+    noise(0.3, { freq: 420, q: 3, vol: 0.06, delay: 0.05 });
+  },
   /** Rocket test-fire: countdown beeps, then a long roar. */
   rocket(): void {
     for (let i = 0; i < 3; i++) tone(660, 0.12, { type: 'square', vol: 0.07, delay: i * 0.8 });

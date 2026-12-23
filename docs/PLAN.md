@@ -350,8 +350,17 @@ saves, challenges) stays untouched.
   surface, the old entrance ladder stays). The "drop a room here" target sits
   beside the shaft. No save change.
 - [ ] **P4.3 Secret-base secrets** — split in two:
-  - [ ] **P4.3a Secret connectors** — bookcase-door connector (looks solid
-    until a resident walks through), fireman pole (one-way down).
+  - [x] **P4.3a Secret connectors** — two new kinds. `secretdoor` (1×1): the
+    sprite is a wall-to-wall bookcase in every theme's own style with no
+    doorways beside it; it swings open on a hinge when a resident (or pet)
+    comes through, showing the passage and doors, then shuts
+    (`render/secrets.ts`). Shut in thumbnails and the photo export.
+    `firepole` (1×2, 1×3, stackable): one-way DOWN. `core/passages.ts`
+    (tested) is the directed passage graph used by routes AND residents. A
+    pole is a shortcut, never a room's only connection: "No way out" tag +
+    Connect button dig the way back, and nobody slides where they couldn't
+    return from. Routing is weighted (poles quick, elevators slower) and
+    residents sometimes slide just for fun.
   - [ ] **P4.3b Digging & collecting** — excavatable dirt treasures that
     become museum displays; Base-o-pedia collection book; periscope room
     (likely the first save-format bump since v2).
