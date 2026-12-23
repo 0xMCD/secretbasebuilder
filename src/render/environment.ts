@@ -1707,7 +1707,7 @@ function drawWeatherLogical(ctx: Ctx, env: EnvironmentDef, t: number): void {
 // --- day/night cycle ---
 
 /** Seconds for a full day→night→day loop. */
-const DAY_LENGTH = 120;
+export const DAY_LENGTH = 120;
 
 /** 0 = high noon … 1 = midnight. Starts at day so builders see their base. */
 export function nightAmount(t: number): number {

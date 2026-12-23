@@ -187,6 +187,34 @@ export const sfx = {
     [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.11, delay: 0.08 + i * 0.07 }));
     tone(2093, 0.6, { type: 'sine', vol: 0.05, delay: 0.38 });
   },
+  /** Ding-dong: someone's at the hatch. */
+  doorbell(): void {
+    tone(660, 0.7, { type: 'sine', vol: 0.14 });
+    tone(524, 0.9, { type: 'sine', vol: 0.14, delay: 0.38 });
+  },
+  /** Delivery drone passing over. */
+  drone(): void {
+    tone(120, 4.6, { type: 'sawtooth', vol: 0.035, glide: 1.25 });
+    tone(181, 4.6, { type: 'triangle', vol: 0.05, glide: 1.2 });
+  },
+  bark(): void {
+    if (!throttle('bark', 200)) return;
+    for (const d of [0, 0.2]) {
+      tone(430, 0.1, { type: 'square', vol: 0.06, glide: 0.55, delay: d });
+      noise(0.08, { freq: 900, q: 1.2, vol: 0.12, delay: d });
+    }
+  },
+  /** A wish on a falling star. */
+  wish(): void {
+    if (!throttle('wish', 120)) return;
+    [1568, 1976, 2637, 3136].forEach((f, i) => tone(f, 0.5, { type: 'sine', vol: 0.05, delay: i * 0.06 }));
+  },
+  /** Official stamp on an official report. */
+  stamp(): void {
+    noise(0.12, { freq: 260, q: 0.8, vol: 0.4, type: 'lowpass' });
+    tone(880, 0.25, { type: 'triangle', vol: 0.08, delay: 0.2 });
+    tone(1175, 0.35, { type: 'triangle', vol: 0.08, delay: 0.32 });
+  },
   /** Submarine sonar: ping… ping… */
   sonar(): void {
     for (let i = 0; i < 3; i++) tone(1040, 1.1, { type: 'sine', vol: 0.1 - i * 0.03, glide: 0.92, delay: i * 1.1 });

@@ -47,8 +47,8 @@ export function TopBar() {
   };
 
   const onShare = async () => {
-    // Badges and treasures are earned, not shared — strip them from the code.
-    const url = shareUrl(await encodeShare({ ...serialize(getState()), completedChallenges: [], treasures: [] }));
+    // Progress is earned, not shared — strip it from the code.
+    const url = shareUrl(await encodeShare({ ...serialize(getState()), completedChallenges: [], treasures: [], dogs: [], gifts: [] }));
     setShareLink(url);
     try {
       await navigator.clipboard.writeText(url);

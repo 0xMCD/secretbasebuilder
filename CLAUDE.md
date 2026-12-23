@@ -18,7 +18,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - Perf/dev: open the app with `?perf` — `window.__drawMs` (per-frame draw
   cost ring buffer), `window.__spriteStats()` (sprite-cache canvas memory),
   `window.__setClock(60)` (jump the day/night clock; 60 = midnight),
-  `window.__agents()` (residents + their room graph)
+  `window.__agents()` (residents + their room graph),
+  `window.__event('drone')` (or inspector / meteors / dog: make it happen now)
 
 ## Hard rules
 - `src/core/` must stay DOM-free (pure logic; it's the tested layer).
@@ -35,7 +36,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
   `src/render/procedural/rooms{Home,Fun,Ops,Decor}.ts` (shared theme-aware
   props in `kit.ts`) + register it in `src/render/procedural/furniture.ts`.
   No engine changes. Give the kind an activity in `src/core/activities.ts`
-  (a test enforces it) and mark furniture residents use with `spot()`
+  (a test enforces it), an inspector comment in `src/content/visitors.json`
+  (validate:content enforces it) and mark furniture residents use with `spot()`
   (`render/spots.ts`). Painters draw flat props only — shells, bevel/outline,
   shadows and lighting are added by the sprite pipeline (`moduleSprite.ts`,
   see ARCHITECTURE). Themes are CONSTRUCTION, not tint — shells, flavor props,

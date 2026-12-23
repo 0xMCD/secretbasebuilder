@@ -4,7 +4,7 @@ import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
 import { getThumbnailURL } from '../render/sprites';
 import { sizeLabel } from './format';
-import { useArmed, useRecent } from './hooks';
+import { useArmed, useGameState, useRecent } from './hooks';
 
 type SortKey = 'name' | 'size' | 'category';
 
@@ -41,10 +41,12 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
   const [styleChoice, setStyleChoice] = useState<Record<string, string>>({});
   const armed = useArmed();
   const recent = useRecent();
+  const { gifts } = useGameState();
 
   const kinds = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = KINDS.filter((k) => {
+      if (k.gift && !gifts.includes(k.id)) return false; // the drone hasn't brought it yet
       if (category !== 'all' && k.category !== category) return false;
       if (!q) return true;
       return k.name.toLowerCase().includes(q) || k.tags.some((t) => t.toLowerCase().includes(q));
@@ -58,7 +60,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
     // Decor props always sort AFTER rooms — they're a different kind of thing.
     const layerRank = (k: KindDef) => (k.layer === 'decor' ? 1 : 0);
     return [...filtered].sort((a, b) => layerRank(a) - layerRank(b) || by[sort](a, b));
-  }, [search, category, sort]);
+  }, [search, category, sort, gifts]);
 
   return (
     <div className="sidebar">

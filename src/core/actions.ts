@@ -2,13 +2,14 @@
  * All mutations to game state go through these functions. Undoable actions
  * call recordUndo() first; persistence auto-saves by subscribing to the store.
  */
-import type { DefId, EnvironmentId, Placement, SaveFileV3, ThemeId } from './types';
+import type { DefId, EnvironmentId, Placement, SaveFile, ThemeId } from './types';
 import { getDef, getEnvironment, getTheme } from './catalog';
 import { canPlace } from './grid';
 import { getState, resetState, setState } from './store';
 import { recordUndo, resetUndo } from './undo';
 import { planConnection } from './routes';
 import { getTreasure, newDigSeed } from './treasures';
+import { getDog, isGift } from './visitors';
 
 let uidCounter = 0;
 function uid(): string {
@@ -154,33 +155,47 @@ export function select(id: string | null): void {
   setState({ selectedId: id });
 }
 
+/** What belongs to the player rather than the base: kept through undo and
+ * when opening a friend's base. */
+type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' | 'dogs' | 'gifts'>;
+
 /** Replaces base content wholesale (import / load). Clears undo history. */
 export function loadBase(
-  baseName: string,
-  environmentId: EnvironmentId,
-  placements: Placement[],
-  completedChallenges: string[] = [],
-  treasures: string[] = [],
-  digSeed: number = newDigSeed(),
+  base: Pick<SaveFile, 'baseName' | 'environmentId' | 'placements'> & Partial<Progress>,
 ): void {
   resetUndo();
   setState({
-    baseName,
-    environmentId,
-    placements,
+    baseName: base.baseName,
+    environmentId: base.environmentId,
+    placements: base.placements,
     selectedId: null,
     needsEnvironmentPick: false,
-    completedChallenges,
-    treasures,
-    digSeed,
+    completedChallenges: base.completedChallenges ?? [],
+    treasures: base.treasures ?? [],
+    digSeed: base.digSeed || newDigSeed(),
+    dogs: base.dogs ?? [],
+    gifts: base.gifts ?? [],
   });
 }
 
-/** Opens a friend's shared base. Badges and treasures are the player's own,
- * so theirs stay. */
-export function openSharedBase(save: SaveFileV3): void {
-  const { completedChallenges, treasures, digSeed } = getState();
-  loadBase(save.baseName, save.environmentId, save.placements, completedChallenges, treasures, digSeed || newDigSeed());
+/** Opens a friend's shared base, keeping the player's own progress. */
+export function openSharedBase({ baseName, environmentId, placements }: SaveFile): void {
+  const { completedChallenges, treasures, digSeed, dogs, gifts } = getState();
+  loadBase({ baseName, environmentId, placements, completedChallenges, treasures, digSeed, dogs, gifts });
+}
+
+/** A lost dog made it home (idempotent, not undoable). */
+export function adoptDog(id: string): void {
+  const { dogs } = getState();
+  if (getDog(id) && !dogs.includes(id)) setState({ dogs: [...dogs, id] });
+}
+
+/** Adds a drone gift to the catalog. False if they already had it. */
+export function unlockGift(kind: string): boolean {
+  const { gifts } = getState();
+  if (!isGift(kind) || gifts.includes(kind)) return false;
+  setState({ gifts: [...gifts, kind] });
+  return true;
 }
 
 /** Adds dug-up treasures to the collection (idempotent, not undoable).

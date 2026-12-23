@@ -64,6 +64,7 @@ for (const kind of modules.kinds ?? []) {
   if (kind.layer !== undefined && kind.layer !== 'decor') {
     err(`${label}: layer must be omitted (room) or "decor"`);
   }
+  if (kind.gift && kind.layer !== 'decor') err(`${label}: only decor can be a gift`);
   if (kind.layer === 'decor' && kind.sizes?.some((s) => s.w !== 1 || s.h !== 1)) {
     err(`${label}: decor props must be 1x1`);
   }
@@ -144,6 +145,22 @@ for (const t of treasures) {
   if (!t.fact) err(`${label}: missing fact`);
   if (!['shallow', 'middle', 'deep'].includes(t.layer)) err(`${label}: unknown layer "${t.layer}"`);
   if (t.environment !== undefined && !envIdSet.has(t.environment)) err(`${label}: unknown environment "${t.environment}"`);
+}
+
+// ---- visitors.json ----
+const visitors = read('src/content/visitors.json');
+for (const kind of modules.kinds ?? []) {
+  if (kind.layer === 'decor' || kind.tags?.includes('connector')) continue;
+  if (!visitors.comments?.[kind.id]) err(`visitors.json: no inspector comment for "${kind.id}"`);
+}
+for (const id of [...Object.keys(visitors.comments ?? {}), ...(visitors.wishes ?? []).map((w) => w.kind)]) {
+  if (!kindIdSet.has(id)) err(`visitors.json: unknown kind "${id}"`);
+}
+for (const s of visitors.scores ?? []) if (s.notes?.length !== 3) err(`visitors.json score "${s.id}": needs 3 notes`);
+if (!(visitors.grades ?? []).some((g) => g.min === 0)) err('visitors.json: the lowest grade must have min 0');
+checkUnique(visitors.dogs ?? [], 'visitors.json dogs');
+for (const d of visitors.dogs ?? []) {
+  if (!ID.test(d.id ?? '') || !d.name || !d.note || !HEX.test(d.coat ?? '')) err(`visitors.json dog "${d.id}": needs id, name, note and a #rrggbb coat`);
 }
 
 // ---- art-manifest.json ----

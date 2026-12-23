@@ -36,6 +36,8 @@ export interface KindDef {
   blurb: string;
   sizes: ModuleSize[];
   layer?: Layer;
+  /** Only in the catalog once the delivery drone has brought one. */
+  gift?: boolean;
 }
 
 /** A concrete placeable module: one kind at one size. */
@@ -122,29 +124,21 @@ export interface GameState {
   treasures: string[];
   /** Decides where this base's treasures are buried (core/treasures.ts). */
   digSeed: number;
+  /** Lost dogs brought home, in order (persisted, never revoked). */
+  dogs: string[];
+  /** Gift kinds the delivery drone has brought (persisted, never revoked). */
+  gifts: string[];
 }
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
-export interface SaveFileV1 {
-  version: 1;
-  baseName: string;
-  environmentId: EnvironmentId;
-  placements: Placement[];
-}
-export interface SaveFileV2 {
-  version: 2;
-  baseName: string;
-  environmentId: EnvironmentId;
-  placements: Placement[];
-  completedChallenges: string[];
-}
-export interface SaveFileV3 {
-  version: 3;
+export interface SaveFile {
+  version: 4;
   baseName: string;
   environmentId: EnvironmentId;
   placements: Placement[];
   completedChallenges: string[];
   treasures: string[];
   digSeed: number;
+  dogs: string[];
+  gifts: string[];
 }
-export type SaveFile = SaveFileV1 | SaveFileV2 | SaveFileV3;

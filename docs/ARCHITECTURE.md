@@ -66,13 +66,15 @@ React components and the renderer both subscribe. The selection inspector
 ### Save format (`persistence/save.ts`)
 
 ```json
-{ "version": 3, "baseName": "...", "environmentId": "suburban",
+{ "version": 4, "baseName": "...", "environmentId": "suburban",
   "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }],
-  "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345 }
+  "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345,
+  "dogs": ["biscuit"], "gifts": ["goldduck"] }
 ```
-v2 added `completedChallenges`; v3 added `treasures` (finds, oldest first) and
-`digSeed` (deals where everything is buried). Older saves get no finds and a
-seed derived from the save, so it's stable across reloads.
+`completedChallenges`, `treasures` (oldest first), `digSeed` (deals where
+everything is buried), `dogs` and `gifts` are the player's progress: kept
+through undo and when opening a shared base, stripped from share codes.
+Missing fields get defaults.
 Versioned. Old saves need not keep working: migrating is optional, but loaders
 must reject what they cannot read gracefully (start screen, never a crash). Import skips unknown
 `defId`/`theme` values and reports the skipped count.
@@ -177,6 +179,15 @@ finds. `startDigWatch` collects anything a room lands on; `digAt` handles
 taps. Rendering is all live: lumps, holes, sonar and the find animation, plus
 `drawDisplays`, which puts finds on the `display` spots museum painters mark.
 Sprites: `procedural/treasures.ts` (96px, one painter per id).
+
+**Visitors & events (`core/visitors.ts`, `render/events.ts`, `ui/Events.tsx`):**
+the core picks the next event, the inspector's stops and the report; the render
+side owns timing, props and taps (`tapEvent`, tried before anything else a tap
+could mean). The inspector and lost dog are GUESTS in `render/agents.ts`: same
+graph, elevators and doors as residents, but following `stops`. The inspector
+routes over `publicLinks`, which leaves out bookcase doors. Live events are
+never saved; only their rewards are. Try one with `?perf` and
+`__event('inspector' | 'drone' | 'meteors' | 'dog')`.
 
 **Periscope (`render/periscope.ts`):** the tube is drawn before rooms (rooms in
 the way hide it); the screen crops the coarse environment canvas at the

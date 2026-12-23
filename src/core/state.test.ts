@@ -150,22 +150,27 @@ describe('save serialize/deserialize', () => {
     expect(() => deserialize('{"version":99}')).toThrow(/version/i);
   });
 
-  it('migrates v1 saves (no badges) and round-trips v2 badges', () => {
-    // v1: completedChallenges defaults to []
+  it('fills in what an older save lacks, and keeps known badges, dogs and gifts', () => {
     const v1 = deserialize('{"version":1,"baseName":"Old","environmentId":"suburban","placements":[]}');
-    expect(v1.save.version).toBe(3);
+    expect(v1.save.version).toBe(4);
     expect(v1.save.completedChallenges).toEqual([]);
-    // v2: known badges survive, unknown ids are dropped
-    const v2 = deserialize(
+    expect(v1.save.dogs).toEqual([]);
+    expect(v1.save.digSeed).toBeGreaterThan(0);
+    // unknown ids are dropped
+    const v4 = deserialize(
       JSON.stringify({
-        version: 2,
+        version: 4,
         baseName: 'New',
         environmentId: 'suburban',
         placements: [],
         completedChallenges: ['spy-starter', 'not-a-real-card'],
+        dogs: ['biscuit', 'cat', 'biscuit'],
+        gifts: ['goldduck', 'trophy'], // the trophy isn't a gift
       }),
     );
-    expect(v2.save.completedChallenges).toEqual(['spy-starter']);
+    expect(v4.save.completedChallenges).toEqual(['spy-starter']);
+    expect(v4.save.dogs).toEqual(['biscuit']);
+    expect(v4.save.gifts).toEqual(['goldduck']);
   });
 
   it('falls back to default environment for unknown ids', () => {
@@ -177,9 +182,11 @@ describe('save serialize/deserialize', () => {
 describe('loadBase', () => {
   it('replaces content and clears undo history', () => {
     placeModule('bedroom_2x1', 'tech', 10, Y);
-    loadBase('Imported', 'beach', [
-      { id: 'x1', defId: 'gameroom_4x1', theme: 'glam', x: 5, y: Y },
-    ]);
+    loadBase({
+      baseName: 'Imported',
+      environmentId: 'beach',
+      placements: [{ id: 'x1', defId: 'gameroom_4x1', theme: 'glam', x: 5, y: Y }],
+    });
     const s = getState();
     expect(s.baseName).toBe('Imported');
     expect(s.environmentId).toBe('beach');

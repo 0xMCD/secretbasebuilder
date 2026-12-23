@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openSharedBase, removeModule } from '../core/actions';
 import { getState } from '../core/store';
-import type { SaveFileV3 } from '../core/types';
+import type { SaveFile } from '../core/types';
 import { redo, undo } from '../core/undo';
 import { attachPointerController } from '../input/pointerController';
 import { fitWholeBase, initRenderer, zoomBy } from '../render/renderer';
@@ -16,6 +16,7 @@ import { Sidebar } from './Sidebar';
 import { EnvironmentPicker } from './EnvironmentPicker';
 import { Inspector } from './Inspector';
 import { DigToast } from './DigToast';
+import { EventCenter } from './Events';
 import { AutoDigToggle, ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
@@ -27,7 +28,7 @@ export function App() {
   const armedDef = armed ? getDef(armed.defId) : undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // A base arriving via share link, awaiting the player's OK to replace theirs.
-  const [pendingShare, setPendingShare] = useState<SaveFileV3 | null>(null);
+  const [pendingShare, setPendingShare] = useState<SaveFile | null>(null);
 
   useEffect(() => {
     const code = shareCodeFromHash(location.hash);
@@ -116,6 +117,7 @@ export function App() {
           </div>
           <Inspector />
           <DigToast />
+          <EventCenter />
         </div>
         <Sidebar canvasRef={canvasRef} />
       </div>

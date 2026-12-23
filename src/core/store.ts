@@ -19,6 +19,8 @@ export function initialState(): GameState {
     completedChallenges: [],
     treasures: [],
     digSeed: 0, // dealt when a new base starts
+    dogs: [],
+    gifts: [],
   };
 }
 

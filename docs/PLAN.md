@@ -389,9 +389,22 @@ saves, challenges) stays untouched.
   trails its owner (carried up ladders, rides the lift, sleeps at the foot of
   the bed, waits on the pool deck). The core-shaft car got quicker (640 px/s,
   shorter holds) now that errands lean on it.
-- [ ] **P4.5 Visitors & events** — inspector spy tours the base and leaves
-  a silly report card; delivery drone drops a free decor prop; meteor
-  shower at night; lost dog appears if you have a pet store.
+- [x] **P4.5 Visitors & events** — something happens every couple of minutes
+  (`core/visitors.ts` decides, tested; `render/events.ts` runs it; chips and
+  cards in `ui/Events.tsx`; words in `content/visitors.json`):
+  - *Inspector*: walks in, tours up to 4 rooms over the residents' own graph,
+    never finds anything behind a bookcase door (spies put on false noses),
+    leaves a report card: four star scores, notes, and a wish with a
+    "Build it" button.
+  - *Delivery drone*: parachutes in a crate; tap to open. Brings one of four
+    gift-only decor kinds (`"gift": true`), which then stay in the catalog;
+    after those, any decor.
+  - *Meteor shower*: early in the night; half the residents come up to watch;
+    tap the sky to make a wish.
+  - *Lost dog*: needs a reachable pet store; tap it and it runs home and lives
+    there for good (4 dogs).
+  Save format v4 adds `dogs` and `gifts` (progress, like badges). Old-version
+  migrations dropped: missing fields just get defaults.
 
 ## Phase P3 — Life
 

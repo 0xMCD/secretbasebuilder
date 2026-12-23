@@ -1,23 +1,22 @@
 /**
- * Save format v3 (v1, v2 migrate) + localStorage autosave + export/import.
- * Contract: docs/ARCHITECTURE.md → "Save format". Versioned. Old saves need not keep
- * working (CLAUDE.md); an unreadable one is rejected, never a crash.
- * v1 → v2: added completedChallenges (badge stamps); v1 loads with [].
- * v2 → v3: added treasures (finds) + digSeed (where the rest are buried);
- *          older saves start with none found and a seed derived from the save.
+ * Save format v4 + localStorage autosave + export/import.
+ * Contract: docs/ARCHITECTURE.md → "Save format". Fields a save doesn't have
+ * (or has wrong) get defaults; older versions aren't otherwise migrated. An
+ * unreadable save is rejected, never a crash.
  */
-import type { GameState, Placement, SaveFileV3 } from '../core/types';
+import type { GameState, Placement, SaveFile } from '../core/types';
 import { getDef, getEnvironment, getTheme, DEFAULT_ENVIRONMENT } from '../core/catalog';
 import { CHALLENGES } from '../core/challenges';
 import { getState, subscribe } from '../core/store';
 import { loadBase } from '../core/actions';
 import { getTreasure, seedFrom } from '../core/treasures';
+import { getDog, isGift } from '../core/visitors';
 
 export const STORAGE_KEY = 'secret-base-builder:save:v1';
 
-export function serialize(state: GameState): SaveFileV3 {
+export function serialize(state: GameState): SaveFile {
   return {
-    version: 3,
+    version: 4,
     baseName: state.baseName,
     environmentId: state.environmentId,
     placements: state.placements.map(({ id, defId, theme, x, y }) => ({
@@ -30,11 +29,13 @@ export function serialize(state: GameState): SaveFileV3 {
     completedChallenges: state.completedChallenges,
     treasures: state.treasures,
     digSeed: state.digSeed,
+    dogs: state.dogs,
+    gifts: state.gifts,
   };
 }
 
 export interface DeserializeResult {
-  save: SaveFileV3;
+  save: SaveFile;
   /** Placements dropped because their defId/theme no longer exists or data was malformed. */
   skipped: number;
 }
@@ -43,8 +44,8 @@ export interface DeserializeResult {
 export function deserialize(json: string): DeserializeResult {
   const raw: unknown = JSON.parse(json);
   if (typeof raw !== 'object' || raw === null) throw new Error('Save file is not an object');
-  const file = raw as Omit<Partial<SaveFileV3>, 'version'> & { version?: number };
-  if (file.version !== 1 && file.version !== 2 && file.version !== 3) {
+  const file = raw as Omit<Partial<SaveFile>, 'version'> & { version?: number };
+  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 4) {
     throw new Error(`Unsupported save version: ${String(file.version)}`);
   }
 
@@ -74,33 +75,25 @@ export function deserialize(json: string): DeserializeResult {
     }
   }
 
-  // v1 → v2 migration: badge stamps default to none. Unknown ids are dropped
-  // (a future version may have more cards; ours only shows what it knows).
-  const knownIds = new Set(CHALLENGES.map((ch) => ch.id));
-  const completedChallenges =
-    file.version !== 1 && Array.isArray(file.completedChallenges)
-      ? file.completedChallenges.filter((id): id is string => typeof id === 'string' && knownIds.has(id))
-      : [];
-
-  // v2 → v3 migration: nothing found yet; a seed that's stable across reloads.
-  const treasures =
-    file.version === 3 && Array.isArray(file.treasures)
-      ? [...new Set(file.treasures.filter((id): id is string => typeof id === 'string' && !!getTreasure(id)))]
-      : [];
-  const digSeed =
-    file.version === 3 && Number.isInteger(file.digSeed) && file.digSeed! > 0
-      ? file.digSeed!
-      : seedFrom(placements[0]?.id ?? String(file.baseName));
+  /** A list of known ids, once each (unknown ones are dropped). */
+  const ids = (list: unknown, known: (id: string) => boolean): string[] =>
+    Array.isArray(list) ? [...new Set(list.filter((id): id is string => typeof id === 'string' && known(id)))] : [];
 
   return {
     save: {
-      version: 3,
+      version: 4,
       baseName: typeof file.baseName === 'string' && file.baseName ? file.baseName : 'My Secret Base',
       environmentId,
       placements,
-      completedChallenges,
-      treasures,
-      digSeed,
+      completedChallenges: ids(file.completedChallenges, (id) => CHALLENGES.some((ch) => ch.id === id)),
+      treasures: ids(file.treasures, (id) => !!getTreasure(id)),
+      // without one: a seed that's stable across reloads
+      digSeed:
+        Number.isInteger(file.digSeed) && file.digSeed! > 0
+          ? file.digSeed!
+          : seedFrom(placements[0]?.id ?? String(file.baseName)),
+      dogs: ids(file.dogs, (id) => !!getDog(id)),
+      gifts: ids(file.gifts, isGift),
     },
     skipped,
   };
@@ -147,7 +140,7 @@ export function loadAutosave(storage: Pick<Storage, 'getItem'> = localStorage): 
     const json = storage.getItem(STORAGE_KEY);
     if (!json) return false;
     const { save } = deserialize(json);
-    loadBase(save.baseName, save.environmentId, save.placements, save.completedChallenges, save.treasures, save.digSeed);
+    loadBase(save);
     return true;
   } catch {
     return false;
@@ -170,6 +163,6 @@ export function exportBase(): void {
 /** Imports a save file's text. Returns skipped-placement count. Throws if unusable. */
 export function importBase(json: string): number {
   const { save, skipped } = deserialize(json);
-  loadBase(save.baseName, save.environmentId, save.placements, save.completedChallenges, save.treasures, save.digSeed);
+  loadBase(save);
   return skipped;
 }

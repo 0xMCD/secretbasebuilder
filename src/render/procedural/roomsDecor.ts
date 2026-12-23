@@ -20,6 +20,10 @@ export const DECOR_META: Record<string, { scale: number; anchor: 'floor' | 'ceil
   lavalamp: { scale: 0.78, anchor: 'floor' },
   painting: { scale: 0.75, anchor: 'ceiling' },
   robobuddy: { scale: 0.9, anchor: 'floor' },
+  goldduck: { scale: 0.62, anchor: 'floor' },
+  gumball: { scale: 0.78, anchor: 'floor' },
+  snowglobe: { scale: 0.66, anchor: 'floor' },
+  jukebox: { scale: 0.86, anchor: 'floor' },
 };
 
 export const plantpotP: Painter = (ctx, room, pal) => {
@@ -221,4 +225,104 @@ export const robobuddyP: Painter = (ctx, room, pal) => {
   ring(ctx, pal.glow, cx, room.floor - 62, 30, 2); // beep-boop aura, why not
   fx(ctx, { kind: 'blink', x: cx - 4, y: room.floor - 100, w: 8, h: 8, color: '#ff5555', speed: 1.4 });
   fx(ctx, { kind: 'flicker', x: cx - 24, y: room.floor - 70, w: 48, h: 26, color: '#ffffff', speed: 0.7 });
+};
+
+// --- drone gifts (modules.json: "gift": true) ---
+
+export const goldduckP: Painter = (ctx, room, pal) => {
+  const cx = room.x + room.w / 2;
+  const f = room.floor;
+  sh(ctx, cx - 56, f - 4, 112, 4, 0.25);
+  r(ctx, pal.furnitureDark, cx - 50, f - 34, 100, 34); // pedestal
+  hl(ctx, cx - 50, f - 34, 100, 6);
+  r(ctx, pal.trim, cx - 56, f - 42, 112, 10);
+  disc(ctx, '#f5c542', cx - 4, f - 78, 40); // body
+  r(ctx, '#f5c542', cx - 52, f - 102, 22, 22); // tail
+  r(ctx, '#ffe28a', cx - 56, f - 110, 14, 12);
+  disc(ctx, '#f5c542', cx + 26, f - 132, 27); // head
+  r(ctx, '#c9922a', cx - 28, f - 86, 42, 24); // wing
+  r(ctx, '#ffe28a', cx - 28, f - 90, 42, 7);
+  r(ctx, '#ff8a3c', cx + 48, f - 136, 26, 10); // beak
+  r(ctx, '#d9651c', cx + 48, f - 126, 20, 6);
+  disc(ctx, '#14181d', cx + 34, f - 140, 5);
+  r(ctx, '#ffffff', cx + 34, f - 143, 3, 3);
+  hl(ctx, cx + 10, f - 152, 16, 8, 0.5);
+  r(ctx, '#ff5d7a', cx + 12, f - 112, 28, 8); // bow tie
+  halo(ctx, '#ffe28a', cx - 60, f - 164, 130, 124, 0.12);
+  fx(ctx, { kind: 'sparkle', x: cx - 50, y: f - 156, w: 110, h: 110, color: '#fff6d0', n: 5, speed: 0.8 });
+};
+
+export const gumballP: Painter = (ctx, room, pal) => {
+  const cx = room.x + room.w / 2;
+  const f = room.floor;
+  sh(ctx, cx - 42, f - 4, 84, 4, 0.25);
+  r(ctx, '#b3202f', cx - 34, f - 12, 68, 12); // foot
+  r(ctx, '#e2374f', cx - 12, f - 50, 24, 38); // post
+  r(ctx, '#e2374f', cx - 38, f - 98, 76, 50); // machine
+  hl(ctx, cx - 38, f - 98, 76, 6, 0.3);
+  sh(ctx, cx + 26, f - 98, 12, 50, 0.2);
+  r(ctx, '#d6dde5', cx - 14, f - 88, 28, 28); // dial
+  disc(ctx, '#8a95a1', cx, f - 74, 9);
+  r(ctx, '#ffffff', cx - 2, f - 82, 4, 16);
+  r(ctx, '#14181d', cx - 13, f - 58, 26, 8); // chute
+  disc(ctx, '#24364a', cx, f - 142, 50); // globe
+  const colors = ['#ff5d5d', '#ffd166', '#38e1ff', '#7fc95c', '#ff8fdc', '#ff9f43', '#ffffff'];
+  for (let row = 0; row < 5; row++) {
+    const y = f - 104 - row * 15;
+    const half = Math.sqrt(Math.max(0, 46 * 46 - (y - (f - 142)) ** 2)) - 7;
+    let i = row;
+    for (let x = -half + (row % 2) * 7; x <= half; x += 15) disc(ctx, colors[(i++ * 3 + row) % colors.length], cx + x, y, 7);
+  }
+  hl(ctx, cx - 32, f - 178, 14, 30, 0.35);
+  r(ctx, '#e2374f', cx - 26, f - 200, 52, 12); // lid
+  r(ctx, pal.trim, cx - 8, f - 208, 16, 9);
+};
+
+export const snowglobeP: Painter = (ctx, room, pal) => {
+  const cx = room.x + room.w / 2;
+  const f = room.floor;
+  sh(ctx, cx - 64, f - 4, 128, 4, 0.25);
+  disc(ctx, '#9fd4f2', cx, f - 104, 72);
+  disc(ctx, '#c8e9fb', cx, f - 110, 64);
+  // hill, cabin, pine
+  for (let i = 0; i < 6; i++) r(ctx, '#ffffff', cx - 60 + i * 4, f - 82 + i * 6 - 6, 120 - i * 8, 8);
+  r(ctx, '#8a5f3c', cx - 38, f - 112, 40, 30);
+  r(ctx, '#ffd98a', cx - 28, f - 104, 11, 11);
+  r(ctx, '#5d3f26', cx - 12, f - 102, 10, 20);
+  for (let i = 0; i < 4; i++) r(ctx, i === 0 ? '#ffffff' : '#b04a3a', cx - 24 - i * 7, f - 132 + i * 6, 12 + i * 14, 7);
+  for (let i = 0; i < 4; i++) r(ctx, i % 2 ? '#3e8a4a' : '#2f6e3b', cx + 28 - i * 6, f - 140 + i * 13, 8 + i * 12, 14);
+  r(ctx, '#5d3f26', cx + 28, f - 88, 8, 10);
+  hl(ctx, cx - 50, f - 152, 14, 34, 0.55); // glass shine
+  hl(ctx, cx - 38, f - 164, 20, 8, 0.5);
+  r(ctx, pal.furnitureDark, cx - 62, f - 40, 124, 40); // stand
+  r(ctx, pal.furniture, cx - 54, f - 48, 108, 12);
+  hl(ctx, cx - 62, f - 40, 124, 5);
+  r(ctx, '#f5c542', cx - 26, f - 26, 52, 14);
+  fx(ctx, { kind: 'sparkle', x: cx - 46, y: f - 158, w: 92, h: 84, color: '#ffffff', n: 12, speed: 0.7 });
+};
+
+export const jukeboxP: Painter = (ctx, room, pal) => {
+  const cx = room.x + room.w / 2;
+  const f = room.floor;
+  sh(ctx, cx - 60, f - 4, 120, 4, 0.25);
+  // arched cabinet with glowing tubes
+  r(ctx, '#6b2f1c', cx - 56, f - 130, 112, 130);
+  disc(ctx, '#6b2f1c', cx, f - 130, 56);
+  const tubes = ['#ff5d5d', '#ffd166', '#7fc95c'];
+  tubes.forEach((col, i) => {
+    const o = 50 - i * 9;
+    ring(ctx, col, cx, f - 130, o, 5);
+    r(ctx, col, cx - o, f - 130, 5, 118);
+    r(ctx, col, cx + o - 5, f - 130, 5, 118);
+  });
+  r(ctx, '#2a1610', cx - 26, f - 130, 52, 118);
+  disc(ctx, '#2a1610', cx, f - 130, 26);
+  disc(ctx, '#14181d', cx, f - 128, 19); // record
+  disc(ctx, pal.accent, cx, f - 128, 7);
+  r(ctx, '#ffe9c2', cx - 22, f - 98, 44, 18); // song list
+  for (let i = 0; i < 3; i++) r(ctx, '#8a5f3c', cx - 18, f - 95 + i * 5, 36 - (i % 2) * 10, 2);
+  for (let i = 0; i < 4; i++) r(ctx, ['#ff5d5d', '#ffd166', '#38e1ff', '#7fc95c'][i], cx - 21 + i * 11, f - 74, 8, 6);
+  for (let i = 0; i < 6; i++) r(ctx, '#c9973a', cx - 22, f - 60 + i * 8, 44, 3); // grille
+  halo(ctx, '#ffd166', cx - 70, f - 194, 140, 190, 0.12);
+  fx(ctx, { kind: 'flicker', x: cx - 50, y: f - 178, w: 100, h: 170, color: '#ffd166' });
 };

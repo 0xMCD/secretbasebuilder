@@ -2,6 +2,7 @@
  * Canvas gestures via Pointer Events (mouse + touch unified):
  *   drag empty space → pan · drag a placed module → move it · tap → select
  *   tap with a catalog card ARMED → place it there (tap-tap placement)
+ *   tap a visitor, delivery or falling star → render/events.ts
  *   tap a lump in the dirt → dig (input/digging.ts)
  *   wheel / trackpad swipe → pan (zoom mode: wheel zooms, double-tap a room
  *   glides in) · two-finger pinch / trackpad pinch → zoom, always
@@ -21,6 +22,7 @@ import {
 import { afterPlace } from './autoConnect';
 import { getZoomMode } from './zoomMode';
 import { digAt } from './digging';
+import { tapEvent } from '../render/events';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
 const DOUBLE_TAP_MS = 320;
@@ -68,6 +70,12 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   const pos = (e: PointerEvent): PointerInfo => {
     const rect = canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const tapVisitor = (e: PointerEvent): boolean => {
+    const cam = getCamera();
+    const p = pos(e);
+    return tapEvent(cam.offsetX + p.x / cam.zoom, cam.offsetY + p.y / cam.zoom, FINGER / 2 / cam.zoom);
   };
 
   const onDown = (e: PointerEvent) => {
@@ -171,6 +179,8 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       setGhost(null);
     } else if (e.type === 'pointercancel') {
       // the browser took the gesture: never place or select on a cancel
+    } else if (!movedPastSlop && tapVisitor(e)) {
+      // the inspector, a delivery, a lost dog or a falling star took it
     } else if (!movedPastSlop && getArmed()) {
       // Tap-tap placement: a card is armed, so this tap drops it here.
       const a = getArmed()!;

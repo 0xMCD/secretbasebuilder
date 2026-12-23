@@ -15,6 +15,9 @@
  * of the room's activity spots (painted furniture, see render/spots.ts) and
  * does the thing — sleeps, sits, watches, swims, bounces, plays, tinkers —
  * then picks the next errand. A pet store adopts a pet that tags along.
+ *
+ * GUESTS (P4.5: the inspector, a lost dog) share the graph and the way of
+ * getting around, but follow an itinerary set by render/events.ts.
  */
 import { ART_CELL, COLS, entranceTarget, placementRect } from '../core/grid';
 import { flood, isPole, passages, poleNode, POLE_KIND } from '../core/passages';
@@ -23,6 +26,7 @@ import type { EnvironmentDef, Placement } from '../core/types';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
+import { pixelText } from './procedural/kit';
 import { isCoreId } from '../core/coreShaft';
 import {
   activityTime, BEDTIME, chooseDestination, hopsFrom, KIND_ACTIVITY, nextHop, WAKE,
@@ -109,7 +113,31 @@ interface Agent {
   shirt: string;
   pants: string;
   skin: string;
+  /** Guests only (see Guest). */
+  guest?: 'inspector' | 'dog';
 }
+
+/** A visitor with places to be (`stops`: placement ids, in order). */
+export interface Guest extends Agent {
+  guest: 'inspector' | 'dog';
+  stops: string[];
+  /** Stops already visited. */
+  seen: string[];
+  /** Dog: sitting on the lawn, waiting for someone kind. */
+  lost: boolean;
+  /** Walking off the edge of the lawn; `gone` once out of sight. */
+  leaving: boolean;
+  gone: boolean;
+  coat: string;
+  bubble: { text: string; until: number } | null;
+}
+const isGuest = (a: Agent): a is Guest => a.guest !== undefined;
+let guests: Guest[] = [];
+/** Meteor shower: some residents head up to watch until then. */
+let skyShowUntil = 0;
+const watchesSky = (a: Agent): boolean => !a.guest && performance.now() < skyShowUntil && agents.indexOf(a) % 2 === 0;
+/** Rescued dogs, pottering about the pet store. */
+let kennel: Pet[] = [];
 
 const SHIRTS = ['#e86a5a', '#3a8fd4', '#7fc95c', '#ffd166', '#ff8fdc', '#c9a5ff'];
 const PANTS = ['#2e3f52', '#4d3826', '#3a5f2a', '#5c2951'];
@@ -121,6 +149,9 @@ let signature = '';
 let partyUntil = 0;
 /** Undirected room links (doors + hatches) for errand routing. */
 let links = new Map<string, string[]>();
+/** The same, for someone who doesn't know about bookcase doors. */
+let publicLinks = new Map<string, string[]>();
+const linksFor = (a: Agent) => (a.guest === 'inspector' ? publicLinks : links);
 /** Claimed spot slots: `${nodeId}:${spotIndex}:${slot}`. */
 const claims = new Set<string>();
 /** Pets adopted from pet stores (one per store, max 2). */
@@ -136,6 +167,7 @@ interface Pet {
   phase: number;
   moving: boolean;
   pose: 'stand' | 'sit' | 'sleep' | 'carried' | 'hidden';
+  scale?: number;
 }
 
 const DOG_COATS = ['#c98a4b', '#e8d3a8', '#6b4a2e', '#f2efe8'];
@@ -252,6 +284,8 @@ function buildGraph(placements: Placement[], env: EnvironmentDef): void {
     r.hatches = r.hatches.filter((h) => !h.slide || flood(links, h.toId).has(r.id));
   }
   relink();
+  const secret = (id: string) => rooms.get(id)?.kind === 'secretdoor';
+  publicLinks = new Map([...links].filter(([id]) => !secret(id)).map(([id, to]) => [id, to.filter((n) => !secret(n))]));
 }
 
 // --- errands (P4.4) ---
@@ -319,7 +353,7 @@ function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
 /** The link out of `room` toward the errand's goal (door preferred on this floor). */
 function linkToward(a: Agent, room: RoomNode): { door?: Door; hatch?: Hatch } | null {
   if (!a.goal) return null;
-  const hop = nextHop(links, room.id, a.goal, enterCost);
+  const hop = nextHop(linksFor(a), room.id, a.goal, enterCost);
   if (!hop) return null;
   const doors = room.doors.filter((d) => d.toId === hop);
   if (doors.length > 0) {
@@ -382,9 +416,14 @@ function beginAct(a: Agent, room: RoomNode): void {
   a.dir = a.face;
   a.timer = a.act === 'sleep' ? Infinity : activityTime(room.kind, Math.random);
   if (a.act === 'play') a.tx = a.spanL + Math.random() * (a.spanR - a.spanL);
+  if (isGuest(a)) {
+    a.timer = 4.5; // a good look round, a note, next room
+    say(a, ['HMM', 'OOH', 'WOW', 'HA'][Math.floor(Math.random() * 4)], 2.6);
+  }
 }
 
 function endAct(a: Agent): void {
+  if (isGuest(a) && a.stops[0] === a.roomId) a.seen.push(a.stops.shift()!);
   if (a.claim) claims.delete(a.claim);
   a.claim = null;
   a.goal = null;
@@ -430,6 +469,141 @@ function spawnAgent(seedIndex: number): Agent {
   };
 }
 
+// --- guests (P4.5) ---
+
+/** Pops a word over a guest's head. */
+export function say(g: Guest, text: string, seconds = 1.6): void {
+  g.bubble = { text, until: performance.now() + seconds * 1000 };
+}
+
+/** Someone new walks onto the lawn. Null if there's no way into the base. */
+export function addGuest(role: Guest['guest'], stops: string[], look: { coat?: string } = {}): Guest | null {
+  const lawn = rooms.get(SURFACE);
+  if (!lawn || agents.length === 0) return null;
+  const x = lawn.right + ART_CELL * 2; // the open side of the lawn
+  const g: Guest = {
+    ...spawnAgent(1),
+    roomId: SURFACE,
+    x,
+    y: lawn.floorY,
+    mode: 'walk',
+    tx: SHAFT_X + ART_CELL * (role === 'dog' ? 1.1 : 0.7),
+    dir: -1,
+    shirt: '#b8935a', // trench coat
+    pants: '#5d4a33',
+    skin: SKINS[0],
+    guest: role,
+    stops,
+    seen: [],
+    lost: role === 'dog',
+    leaving: false,
+    gone: false,
+    coat: look.coat ?? '#c98a4b',
+    bubble: null,
+  };
+  guests.push(g);
+  return g;
+}
+
+export function removeGuest(g: Guest): void {
+  guests = guests.filter((x) => x !== g);
+}
+
+/** What a guest does each time they're between steps. */
+function guestIdle(g: Guest, room: RoomNode): void {
+  const go = (x: number) => {
+    g.tx = x;
+    g.dir = g.tx >= g.x ? 1 : -1;
+    g.mode = 'walk';
+  };
+  if (g.leaving) {
+    g.gone = true;
+    return;
+  }
+  if (g.lost) {
+    // stays near the hatch, sniffing about
+    say(g, '?', 9);
+    g.timer = 3 + Math.random() * 3;
+    if (Math.random() < 0.5) go(SHAFT_X + ART_CELL * (0.7 + Math.random() * 1.2));
+    return;
+  }
+  while (g.stops.length > 0) {
+    const stop = g.stops[0];
+    if (stop === room.id) {
+      if (g.guest === 'dog') {
+        g.seen.push(g.stops.shift()!); // home!
+        g.gone = true;
+        return;
+      }
+      g.act = 'use';
+      startActivity(g, room);
+      go(g.tx);
+      return;
+    }
+    g.goal = stop;
+    const toward = rooms.has(stop) ? linkToward(g, room) : null;
+    if (toward) {
+      g.pendingDoor = toward.door ?? null;
+      g.pendingHatch = toward.hatch ?? null;
+      go((toward.door ?? toward.hatch)!.x);
+      return;
+    }
+    g.stops.shift(); // removed or cut off meanwhile: skip it
+  }
+  g.goal = null;
+  if (room.id === SURFACE) {
+    g.leaving = true;
+    go(room.right + ART_CELL * 3);
+    return;
+  }
+  g.goal = SURFACE;
+  const out = linkToward(g, room);
+  if (!out) {
+    g.gone = true; // walled in by a rebuild: they slip out unseen
+    return;
+  }
+  g.pendingDoor = out.door ?? null;
+  g.pendingHatch = out.hatch ?? null;
+  go((out.door ?? out.hatch)!.x);
+}
+
+/** Meteor shower: wake half the residents and send them up to the lawn. */
+export function startSkyShow(seconds: number): void {
+  skyShowUntil = performance.now() + seconds * 1000;
+  for (const a of agents) if (watchesSky(a) && a.mode === 'act') endAct(a);
+}
+
+/** Keeps the rescued dogs at home in the pet store. */
+function updateKennel(coats: string[], dt: number): void {
+  const store = coats.length > 0 ? [...rooms.values()].find((r) => r.kind === 'petstore') : undefined;
+  if (!store) {
+    kennel = [];
+    return;
+  }
+  while (kennel.length < coats.length) {
+    const x = store.left + Math.random() * (store.right - store.left);
+    kennel.push({ owner: -1, cat: false, coat: coats[kennel.length], x, y: store.floorY, dir: 1, scale: 1.35, phase: Math.random() * 9, moving: false, pose: 'sit' });
+  }
+  kennel.length = coats.length;
+  kennel.forEach((p, i) => {
+    p.coat = coats[i];
+    p.y = store.floorY;
+    p.x = Math.min(store.right, Math.max(store.left, p.x));
+    p.phase += dt * (p.moving ? 12 : 3);
+    if (p.moving) {
+      p.x += p.dir * 90 * dt;
+      if (p.x <= store.left || p.x >= store.right) p.dir = p.x <= store.left ? 1 : -1;
+      if (Math.random() < dt * 0.7) p.moving = false;
+      p.pose = 'stand';
+    } else if (Math.random() < dt * 0.35) {
+      p.moving = true;
+      p.dir = Math.random() < 0.5 ? 1 : -1;
+    } else if (p.pose === 'stand') {
+      p.pose = Math.random() < 0.3 ? 'sleep' : 'sit';
+    }
+  });
+}
+
 /** Rebuilds the graph when the base changes; keeps surviving agents in place. */
 function sync(placements: Placement[], env: EnvironmentDef): void {
   const sig = env.id + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
@@ -439,7 +613,24 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   claims.clear();
   if (![...rooms.values()].some(isHome)) {
     agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
+    for (const g of guests) g.gone = true;
     return;
+  }
+  for (const g of guests) {
+    // new layout: start again from this room (or the lawn, if it's gone)
+    const room = rooms.get(g.roomId) ?? rooms.get(SURFACE);
+    if (!room) {
+      g.gone = true;
+      continue;
+    }
+    if (room.id !== SURFACE || g.roomId !== SURFACE) {
+      g.x = room.id === g.roomId ? Math.min(room.right, Math.max(room.left, g.x)) : SHAFT_X;
+      g.y = room.floorY;
+    }
+    Object.assign(g, {
+      roomId: room.id, mode: 'idle', timer: 0.3, leaving: false,
+      pendingDoor: null, pendingHatch: null, goal: null, act: null, pendingAct: false, claim: null,
+    });
   }
   // Keep agents whose room survived; re-home the rest.
   agents = agents.map((a) => {
@@ -578,6 +769,17 @@ function rideOnward(a: Agent, room: RoomNode): void {
     startRide(a, toward.door.y, room.id);
     return;
   }
+  if (toward?.hatch) {
+    if (rooms.get(toward.hatch.toId)!.floorY < a.y) {
+      a.pendingHatch = toward.hatch; // out through the top of the shaft
+      a.tx = toward.hatch.x;
+      a.dir = a.tx >= a.x ? 1 : -1;
+      a.mode = 'walk';
+    } else {
+      startRide(a, room.floorY, room.id);
+    }
+    return;
+  }
   const others = room.doors.filter((d) => Math.abs(d.y - a.y) > 1);
   if (others.length > 0 && Math.random() < 0.75) {
     a.pendingDoor = others[Math.floor(Math.random() * others.length)];
@@ -659,14 +861,16 @@ export function updateAgents(
   env: EnvironmentDef,
   night: number,
   listen?: Listener,
+  dogCoats: string[] = [],
 ): void {
   sync(placements, env);
+  updateKennel(dogCoats, dt);
   updateElevators(dt);
   const audible = (a: Agent) =>
     !!listen && a.x > listen.view.x0 && a.x < listen.view.x1 && a.y > listen.view.y0 && a.y < listen.view.y1;
   const party = performance.now() < partyUntil;
   const bedtime = night > BEDTIME;
-  for (const a of agents) {
+  for (const a of guests.length > 0 ? [...agents, ...guests] : agents) {
     const room = rooms.get(a.roomId);
     if (!room) continue;
     const speed =
@@ -675,8 +879,8 @@ export function updateAgents(
       : a.mode === 'act' ? (a.act === 'play' ? 13 : a.act === 'bounce' ? 3.2 : a.act === 'swim' ? 4 : a.act === 'use' ? 5 : 1.5)
       : party ? 10 : 1.5;
     a.phase += dt * speed;
-    if (party && a.mode === 'act') endAct(a); // the disco wakes everyone up
-    if (party && a.mode === 'idle') a.timer = Math.max(a.timer, 0.5); // stay put and dance
+    if (party && a.mode === 'act' && !a.guest) endAct(a); // the disco wakes everyone up
+    if (party && a.mode === 'idle' && !a.guest) a.timer = Math.max(a.timer, 0.5); // stay put and dance
     if (a.mode === 'away') {
       a.timer -= dt;
       if (a.timer <= 0) {
@@ -686,6 +890,24 @@ export function updateAgents(
     } else if (a.mode === 'idle') {
       a.timer -= dt;
       if (a.timer <= 0) {
+        if (isGuest(a)) {
+          guestIdle(a, room);
+          continue;
+        }
+        const stargazer = watchesSky(a);
+        if (stargazer && room.id === SURFACE) {
+          // spread out along the lawn, then stand and look up
+          a.timer = 1 + Math.random() * 2;
+          if (Math.abs(a.x - SHAFT_X) > 60) continue;
+          a.tx = SHAFT_X + (100 + Math.random() * 360) * (Math.random() < 0.5 ? -1 : 1);
+          a.dir = a.tx >= a.x ? 1 : -1;
+          a.mode = 'walk';
+          continue;
+        }
+        if (stargazer) {
+          a.goal = SURFACE;
+          a.act = null;
+        }
         // Errand weights: residents roam enough that a kid sees them use
         // doors, shafts and the entrance within a minute of watching.
         const roll = Math.random();
@@ -757,7 +979,7 @@ export function updateAgents(
         a.mode = 'walk';
       }
     } else if (a.mode === 'walk') {
-      a.x += WALK_SPEED * dt * a.dir;
+      a.x += WALK_SPEED * (a.guest === 'dog' ? 2 : a.guest ? 1.4 : 1) * dt * a.dir;
       if (listen?.footsteps && audible(a)) sfx.footstep();
       if ((a.dir === 1 && a.x >= a.tx) || (a.dir === -1 && a.x <= a.tx)) {
         a.x = a.tx;
@@ -837,7 +1059,7 @@ export function updateAgents(
           a.pendingHatch = null;
         }
         a.mode = 'idle';
-        a.timer = 0.8 + Math.random() * 3;
+        a.timer = a.guest ? 0.25 : 0.8 + Math.random() * 3;
       }
     } else if (a.mode === 'climb' || a.mode === 'slide') {
       const dirY = a.climbToY > a.y ? 1 : -1;
@@ -920,6 +1142,8 @@ interface Pose {
   body: Part;
   head: Part;
   eyesClosed?: boolean;
+  /** False nose, glasses and moustache: nothing to see here, inspector. */
+  disguise?: boolean;
 }
 
 const STAND_BODY: Part = [-10, -46, 20, 26];
@@ -976,12 +1200,91 @@ function drawFigure(c: CanvasRenderingContext2D, a: Agent, pose: Pose): void {
     c.fillRect(-5 + look, hy + 7, 2, 3); // eyes
     c.fillRect(2 + look, hy + 7, 2, 3);
   }
+  if (pose.disguise) {
+    c.fillStyle = '#ff9d8a';
+    c.fillRect(a.dir === 1 ? 2 : -6, hy + 8, 4, 5); // big rubber nose
+    c.fillStyle = '#3a2418';
+    c.fillRect(-7 + look, hy + 12, 12, 3); // moustache
+    c.fillRect(-7, hy + 4, 5, 2); // bushy eyebrows
+    c.fillRect(2, hy + 4, 5, 2);
+  }
+  if (a.guest === 'inspector') drawInspectorKit(c, a, hy);
   if (!a.spy || pose.eyesClosed) {
     c.fillStyle = 'rgba(232,106,90,0.45)';
     c.fillRect(-6 + look, hy + 12, 3, 2); // rosy cheeks
     c.fillRect(4 + look, hy + 12, 3, 2);
   }
   c.restore();
+}
+
+/** Hat, moustache, belted trench coat and an official clipboard. */
+function drawInspectorKit(c: CanvasRenderingContext2D, a: Agent, hy: number): void {
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  c.fillRect(-14.6, hy - 2.6, 29.2, 7.2); // hat outline
+  c.fillRect(-10.6, hy - 11.6, 21.2, 11);
+  c.fillRect(-12.6, -21, 25.2, 13.6); // coat tails outline
+  c.fillStyle = '#7a5c36';
+  c.fillRect(-13, hy - 1, 26, 4);
+  c.fillRect(-9, hy - 10, 18, 9);
+  c.fillStyle = '#3a2a1a';
+  c.fillRect(-9, hy - 3, 18, 2.5); // hat band
+  c.fillStyle = a.shirt;
+  c.fillRect(-11, -20, 22, 11);
+  c.fillStyle = 'rgba(0,0,0,0.22)';
+  c.fillRect(-1, -44, 2, 35); // coat front
+  c.fillStyle = '#5d4226';
+  c.fillRect(-10, -25, 20, 4); // belt
+  c.fillStyle = '#f5c542';
+  c.fillRect(-2, -25, 4, 4);
+  c.fillStyle = '#4a3524';
+  c.fillRect(a.dir === 1 ? -3 : -7, hy + 12, 10, 3); // moustache
+  // clipboard: up in front while taking notes, tucked under an arm otherwise
+  const noting = a.mode === 'act';
+  const bx = noting ? (a.dir === 1 ? 12 : -24) : a.dir === 1 ? -20 : 8;
+  const by = noting ? -52 : -36;
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  c.fillRect(bx - 1.6, by - 1.6, 15.2, 19.2);
+  c.fillStyle = '#8a5f3c';
+  c.fillRect(bx, by, 12, 16);
+  c.fillStyle = '#f7f3e6';
+  c.fillRect(bx + 1.5, by + 3, 9, 11.5);
+  c.fillStyle = '#9aa5b1';
+  c.fillRect(bx + 3.5, by, 5, 3);
+  c.fillRect(bx + 3, by + 5.5, 6, 1);
+  c.fillRect(bx + 3, by + 8, 5, 1);
+  if (noting && Math.sin(a.phase * 2) > 0) c.fillRect(bx + 3, by + 10.5, 6, 1);
+}
+
+/** Speech bubble with one pixel word, over (x, y) = top of the head. */
+function drawBubble(c: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+  const px = 5;
+  const w = text.length * 4 * px - px + 24;
+  const h = 5 * px + 20;
+  const bx = Math.round(x - w / 2);
+  const by = Math.round(y - h - 14);
+  c.fillStyle = 'rgba(16,20,26,0.92)';
+  c.fillRect(bx - 3, by + 1, w + 6, h - 2);
+  c.fillRect(bx + 1, by - 3, w - 2, h + 6);
+  c.fillRect(x - 7, by + h, 14, 9);
+  c.fillRect(x - 4, by + h + 9, 8, 5);
+  c.fillStyle = '#ffffff';
+  c.fillRect(bx, by, w, h);
+  c.fillRect(x - 4, by + h, 8, 7);
+  if (text === '?') {
+    c.fillStyle = '#1b2430';
+    for (const [dx, dy, dw, dh] of [[-1.5, 0, 3, 1], [0.5, 1, 1, 1], [-0.5, 2, 1, 1], [-0.5, 4, 1, 1]]) {
+      c.fillRect(x + dx * px, by + 10 + dy * px, dw * px, dh * px);
+    }
+    return;
+  }
+  if (text === '<3') {
+    c.fillStyle = '#ff5d7a';
+    for (const [dx, dy, dw, dh] of [[-2.5, 0, 2, 1], [0.5, 0, 2, 1], [-3.5, 1, 7, 1], [-2.5, 2, 5, 1], [-1.5, 3, 3, 1], [-0.5, 4, 1, 1]]) {
+      c.fillRect(x + dx * px, by + 10 + dy * px, dw * px, dh * px);
+    }
+    return;
+  }
+  pixelText(c, '#1b2430', text, bx + 12, by + 10, px);
 }
 
 /** A pixel "Z" (sleep bubble) of size s at (x, y). */
@@ -1033,14 +1336,17 @@ function drawSleeper(c: CanvasRenderingContext2D, a: Agent, now: number): void {
 export function drawAgents(c: CanvasRenderingContext2D): void {
   const party = performance.now() < partyUntil;
   const now = performance.now();
-  for (const a of agents) {
+  const inspected = new Set(guests.filter((g) => g.guest === 'inspector' && g.roomId !== SURFACE).map((g) => g.roomId));
+  for (const a of guests.length > 0 ? [...agents, ...guests] : agents) {
     if (a.mode === 'away') continue; // inside the building
+    if (a.guest === 'dog') continue; // drawn with the pets
     const acting = a.mode === 'act' ? a.act : null;
     if (acting === 'sleep') {
       drawSleeper(c, a, now);
       continue;
     }
-    const dancing = party && a.mode !== 'climb' && a.mode !== 'slide';
+    const gazing = a.mode === 'idle' && a.roomId === SURFACE && watchesSky(a);
+    const dancing = party && !a.guest && a.mode !== 'climb' && a.mode !== 'slide';
     const bounce = dancing ? Math.abs(Math.sin(a.phase * 1.6)) * 9 : 0;
     const step = Math.floor(a.phase / 1.6) % 2; // 2-frame walk/climb cycle
     const walking = a.mode === 'walk' || a.mode === 'board' || acting === 'play';
@@ -1095,11 +1401,16 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
     } else if (a.mode === 'climb') {
       pose.legs = step === 0 ? [[-8, -24, 7, 20], [1, -20, 7, 20]] : [[-8, -20, 7, 20], [1, -24, 7, 20]];
       pose.arms = step === 0 ? [[-14, -60, 5, 16], [9, -56, 5, 16]] : [[-14, -56, 5, 16], [9, -60, 5, 16]];
+    } else if (gazing) {
+      // look at that one!
+      pose.head = [-8, -65, 16, 18];
+      if (Math.sin(a.phase * 0.7) > 0) pose.arms = a.dir === 1 ? [[-14, -44, 5, 18], [9, -62, 5, 20]] : [[-14, -62, 5, 20], [9, -44, 5, 18]];
     } else if (dancing) {
       const wave = Math.sin(a.phase * 1.6) > 0;
       pose.arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
     }
 
+    pose.disguise = a.spy && inspected.has(a.roomId);
     if (shadowY !== null) {
       c.fillStyle = 'rgba(0,0,0,0.22)';
       c.fillRect(x - shadowW / 2, shadowY - 3, shadowW, 4); // ground shadow
@@ -1124,6 +1435,14 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
     }
   }
   for (const p of pets) drawPet(c, p, now);
+  for (const p of kennel) drawPet(c, p, now);
+  for (const g of guests) {
+    if (g.guest === 'dog') {
+      const moving = g.mode === 'walk' || g.mode === 'board' || g.mode === 'climb';
+      drawPet(c, { ...g, owner: -1, cat: false, moving, scale: 1.35, pose: moving || g.mode === 'slide' ? 'stand' : 'sit' }, now);
+    }
+    if (g.bubble && now < g.bubble.until) drawBubble(c, g.bubble.text, Math.round(g.x), g.y - (g.guest === 'dog' ? 54 : 104));
+  }
 }
 
 type ColoredPart = [number, number, number, number, string];
@@ -1189,7 +1508,8 @@ function drawPet(c: CanvasRenderingContext2D, p: Pet, now: number): void {
   }
   c.save();
   c.translate(x, y);
-  c.scale(p.dir * SCALE, SCALE);
+  const k = SCALE * (p.scale ?? 1);
+  c.scale(p.dir * k, k);
   c.fillStyle = 'rgba(16,20,26,0.92)';
   for (const [px, py, pw, ph] of parts) c.fillRect(px - 1.4, py - 1.4, pw + 2.8, ph + 2.8);
   for (const [px, py, pw, ph, col] of parts) {
@@ -1235,11 +1555,13 @@ export function agentCount(): number {
 export function agentDebug(): {
   agents: { roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
   pets: { owner: number; cat: boolean; pose: string }[];
+  guests: object[];
   rooms: { id: string; doors: string[]; hatches: string[] }[];
 } {
   return {
     agents: agents.map((a) => ({ roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
-    pets: pets.map((p) => ({ owner: p.owner, cat: p.cat, pose: p.pose })),
+    pets: [...pets, ...kennel].map((p) => ({ owner: p.owner, cat: p.cat, pose: p.pose })),
+    guests: guests.map((g) => ({ guest: g.guest, roomId: g.roomId, mode: g.mode, stops: g.stops, seen: g.seen, x: Math.round(g.x), y: Math.round(g.y) })),
     rooms: [...rooms.values()].map((r) => ({
       id: r.id,
       doors: r.doors.map((d) => d.toId),

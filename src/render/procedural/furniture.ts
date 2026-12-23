@@ -21,7 +21,7 @@ import {
   racegarageP, siloP, stairsP, vaultP,
 } from './roomsOps';
 import {
-  bannerP, discoballP, lavalampP, paintingP, plantpotP, robobuddyP,
+  bannerP, discoballP, lavalampP, paintingP, plantpotP, goldduckP, gumballP, jukeboxP, robobuddyP, snowglobeP,
   sleepingpetP, trophyP,
 } from './roomsDecor';
 
@@ -96,6 +96,10 @@ export const PAINTERS: Record<string, Painter> = {
   lavalamp: lavalampP,
   painting: paintingP,
   robobuddy: robobuddyP,
+  goldduck: goldduckP,
+  gumball: gumballP,
+  snowglobe: snowglobeP,
+  jukebox: jukeboxP,
 };
 
 export function getPainter(kind: string): Painter {

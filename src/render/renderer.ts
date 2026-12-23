@@ -22,12 +22,14 @@ import { MAX_ZOOM, MIN_ZOOM, clampCamera, createCamera, type Camera } from './ca
 import {
   beginSpriteBudget, endSpriteBudget, getSprite, getSpriteBudgeted, initSprites, spriteCacheStats, variantForId,
 } from './sprites';
-import { drawDayNight, drawEnvironment, drawWeather, glowAmount, nightAmount } from './environment';
+import { DAY_LENGTH, drawDayNight, drawEnvironment, drawWeather, glowAmount, nightAmount } from './environment';
 import { drawExcavation, drawNightGlow } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawFx, fxSeed } from './fx';
 import { agentDebug, drawAgents, updateAgents } from './agents';
 import { drawReactions } from './reactions';
+import { drawEventProps, drawSky, eventDebug, forceEvent, updateEvents } from './events';
+import { getDog } from '../core/visitors';
 import { drawPuffs, drawRejects, dust, poof, shake, shakeOffset } from './juice';
 import { sfx } from '../audio/sound';
 
@@ -256,9 +258,13 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
       __spriteStats: typeof spriteCacheStats;
       __setClock: (seconds: number) => void;
       __agents: () => object;
+      __event: typeof forceEvent;
+      __events: () => object;
     };
     w.__drawMs = perfBuf;
     w.__spriteStats = spriteCacheStats;
+    w.__event = forceEvent; // 'inspector' | 'drone' | 'meteors' | 'dog'
+    w.__events = () => eventDebug(getState().placements);
     w.__agents = () => ({ ...agentDebug(), secrets: secretDebug() });
     // Jump the animation clock (60 = midnight) to inspect night lighting.
     w.__setClock = (seconds: number) => {
@@ -334,6 +340,7 @@ function draw(): void {
   // Night falls BEFORE rooms are drawn, so the base stays warm and lit
   // against the dark — lights-on-at-night is the whole vibe.
   drawDayNight(c, env, t);
+  drawSky(c, cam.offsetX, cam.offsetX + viewW / cam.zoom); // meteor showers
 
   // Layered draw: grounding → rooms → seams → decor props → inhabitants → ghost.
   const livePlacements = ghost?.moveId
@@ -397,9 +404,11 @@ function draw(): void {
   };
   // Residents only make noise where you're looking, and footsteps only when
   // you're zoomed in close enough to see feet.
-  updateAgents(roomPlacements, dt, env, nightAmount(t), { view: viewRect, footsteps: cam.zoom > 0.6 });
+  updateAgents(roomPlacements, dt, env, nightAmount(t), { view: viewRect, footsteps: cam.zoom > 0.6 }, dogCoats(state.dogs));
+  updateEvents(dt, t, DAY_LENGTH);
   drawCarsBack(c);
   drawAgents(c);
+  drawEventProps(c); // drone, crate, wishes
   drawCarsFront(c); // riders stand inside the cab, behind its glass
   drawSonar(c, now);
   drawPops(c, now);
@@ -422,6 +431,8 @@ function draw(): void {
   drawStranded(c, cam, now);
   if (state.overlayOn) drawLabels(c, cam);
 }
+
+const dogCoats = (dogs: string[]): string[] => dogs.map((id) => getDog(id)!.coat);
 
 const SMOOTH_SPRITES = !location.search.includes('nosmooth');
 

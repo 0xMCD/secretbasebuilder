@@ -1380,3 +1380,191 @@ canvas.world {
   border-color: #38e1ff;
   box-shadow: 0 0 12px rgba(56, 225, 255, 0.35);
 }
+
+/* --- visitors & events --- */
+.news-chips {
+  position: absolute;
+  top: 62px;
+  left: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.news-chip {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #2a2115;
+  background: linear-gradient(180deg, #ffe08a, #ffc94d);
+  border: 2px solid #fff3cf;
+  border-radius: 999px;
+  padding: 9px 16px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  animation: toast-pop-left 0.35s ease-out;
+}
+.news-chip:hover {
+  filter: brightness(1.06);
+}
+.news-meteors {
+  color: #eef4ff;
+  background: linear-gradient(180deg, #4a4fa8, #2c2f73);
+  border-color: #a9b4ff;
+}
+
+@keyframes toast-pop-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+.find-emoji {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.report-card {
+  position: relative;
+  width: min(520px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 24px 26px;
+  color: #2f2a22;
+  background: #fbf6e6;
+  border-radius: 6px;
+  border-top: 10px solid #b8935a;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6);
+  animation: rise 0.2s ease-out;
+}
+.report-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  color: #6d6250;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 34px;
+}
+.report-office {
+  font-size: 12px;
+  color: #6d6250;
+}
+.report-card h2 {
+  margin: 2px 0 0;
+  font-size: 23px;
+}
+.report-card h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+.report-grade {
+  font-size: 34px;
+  font-weight: 800;
+  color: #c8283c;
+  border: 4px solid #c8283c;
+  border-radius: 12px;
+  padding: 2px 14px;
+  transform: rotate(-7deg);
+  white-space: nowrap;
+}
+.report-title {
+  margin: 10px 0 12px;
+  font-size: 15px;
+  font-style: italic;
+}
+.report-scores,
+.report-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.report-scores li {
+  display: grid;
+  grid-template-columns: 118px 92px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+.report-label {
+  font-weight: 700;
+}
+.report-stars {
+  color: #d98a00;
+  font-size: 16px;
+}
+.report-stars i {
+  color: #d8cfb8;
+  font-style: normal;
+}
+.report-note {
+  color: #5a5142;
+}
+.report-notes li {
+  font-size: 13.5px;
+  line-height: 1.45;
+  padding: 3px 0;
+}
+.report-secret {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f2ecff;
+  background: #4b3a78;
+  border-radius: 8px;
+}
+.report-wish {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px dashed #cdbf9d;
+  font-size: 14px;
+}
+.report-wish .btn {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .news-chips {
+    top: 58px;
+    left: 8px;
+    right: 62px;
+  }
+  .news-chip {
+    font-size: 13px;
+    padding: 8px 13px;
+  }
+  .report-card {
+    padding: 18px 16px;
+  }
+  .report-scores li {
+    grid-template-columns: 112px 1fr;
+  }
+  .report-note {
+    grid-column: 1 / -1;
+    margin-top: -4px;
+  }
+  /* one card at a time: the gift card already says "tap inside a room" */
+  .app:has(.find-card) .armed-banner,
+  .app:has(.find-card) .news-chips {
+    display: none;
+  }
+}

@@ -521,6 +521,10 @@
       "tags": ["periscope", "spy", "lookout", "sonar", "treasure"],
       "blurb": "Spy on the surface. Tap it to ping the dirt for buried treasure!",
       "sizes": [ { "w": 2, "h": 1 }, { "w": 3, "h": 1 } ]
-    }
+    },
+    {"id": "goldduck", "name": "Golden Duck", "category": "decor", "layer": "decor", "gift": true, "rarity": "rare", "tags": ["decor", "duck", "gold", "gift"], "blurb": "Quacks at midnight. Probably.", "sizes": [{"w": 1, "h": 1}]},
+    {"id": "gumball", "name": "Gumball Machine", "category": "decor", "layer": "decor", "gift": true, "rarity": "uncommon", "tags": ["decor", "candy", "gumball", "gift"], "blurb": "One turn, one gumball, zero regrets.", "sizes": [{"w": 1, "h": 1}]},
+    {"id": "snowglobe", "name": "Giant Snow Globe", "category": "decor", "layer": "decor", "gift": true, "rarity": "rare", "tags": ["decor", "snow", "globe", "gift"], "blurb": "Give it a shake. Tiny weather!", "sizes": [{"w": 1, "h": 1}]},
+    {"id": "jukebox", "name": "Jukebox", "category": "decor", "layer": "decor", "gift": true, "rarity": "uncommon", "tags": ["decor", "music", "dance", "gift"], "blurb": "Plays exactly the song you were humming.", "sizes": [{"w": 1, "h": 1}]}
   ]
 }
