@@ -270,7 +270,7 @@ saves, challenges) stays untouched.
   ready) and catalog thumbs load lazily; zoomed-out sprites draw smoothed
   (`?nosmooth` to compare). Steady-state draw ~2.5 ms/frame.
 
-## Phase P4 — Play value (toys, prompts, audiences — NO economy/resources)
+## Phase P4 — Play value (toys, prompts, audiences — no economy; that's P6)
 
 - [x] **P4.0 Structural realism (prerequisite)** — stacked rooms do NOT
   connect vertically: no floor hatches between two regular rooms, and
@@ -405,6 +405,39 @@ saves, challenges) stays untouched.
     there for good (4 dogs).
   Save format v4 adds `dogs` and `gifts` (progress, like badges). Old-version
   migrations dropped: missing fields just get defaults.
+
+## Phase P6 — Adventure mode (gems, delivery, power, newcomers)
+
+Design, rules and starting numbers: `docs/design/adventure.md`. Creative mode
+stays exactly as it is. Economy logic lives in `core/economy.ts` (DOM-free,
+tested); residents only report "picked up" and "delivered" to it.
+
+- [ ] **P6.1 Two modes** — start screen asks Creative or Adventure; each has
+  its own save slot (today's base becomes the Creative one); switch any time
+  from the Base menu. Share links open in Creative. Adventure starts with the
+  shaft, a small vault and the starter rooms.
+  *Done when: switching back and forth loses nothing and Creative is unchanged.*
+- [ ] **P6.2 Gems & mines** — lumps to tap, sparkly seams, mines on seams
+  (Gem Mine gets a small size) with a pile that grows; purse; prices; cards
+  that fill like a jar; full refund on remove/undo.
+  *Done when: you can dig, buy, undo and remove, and the gems always add up.*
+- [ ] **P6.3 Delivery** — residents carry gems from pile to nearest vault over
+  the real routes and elevator, visibly; unreachable mines say so; wheelbarrow.
+  *Done when: a shorter route earns measurably more in the running game, and a
+  crowd of carriers doesn't jam the elevator.*
+- [ ] **P6.4 Newcomers** — the first 6: choice of two, picture wishes, move-in
+  moment, rooms they bring, a page in the book. Resident cap 8 → 16 (check
+  frame cost).
+  *Done when: a new player reaches the second newcomer with no instructions.*
+- [ ] **Playtest stop** — a kid or two plays P6.1–P6.4. Watch whether they
+  start on the next newcomer without being asked. Adjust before going on.
+- [ ] **P6.5 Power** — generators with sockets (hamster wheel first), napping
+  rooms, socket counter; Easy-going / Clever planner setting.
+- [ ] **P6.6 Going deeper** — hard rock and the drill, four depths and gem
+  colours, mine upgrades, minecart, gem tube, the other 18 newcomers; smooth
+  the price jump between depths; retune with `scripts/economy-sim.mjs`.
+- [ ] **P6.7 The long game** — rocket-launch ending; then a new base in another
+  environment, each with one twist; people you've met stay in the book.
 
 ## Phase P3 — Life
 

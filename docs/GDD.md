@@ -12,7 +12,8 @@ side-cutaway view — the classic "draw your bunker on paper" fantasy, brought t
 life in high-fidelity pixel art. Spy Kids energy: somewhat realistic, a bit
 techy, a bit fantastical.
 
-There are **no resources, costs, or failure states**. You drag rooms from a big
+In Creative mode there are **no resources, costs, or failure states**
+(Adventure mode, planned, adds gems and power: `docs/design/adventure.md`). You drag rooms from a big
 catalog on the right into an underground grid, and they snap together into a
 living base.
 

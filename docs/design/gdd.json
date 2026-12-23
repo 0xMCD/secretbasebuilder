@@ -20,7 +20,7 @@
     },
     {
       "id": "no-friction-no-failure",
-      "statement": "Pure creative sandbox. No resources, no costs, no wrong answers in v1.",
+      "statement": "Creative mode is a pure sandbox: no resources, no costs, no wrong answers. Adventure mode (planned, see docs/design/adventure.md) adds gems and power as light limits, but nothing is ever lost and everything refunds in full.",
       "implications": [
         "Placement rules exist only to keep bases coherent (no overlaps, stay underground), never to gate creativity.",
         "Everything is instantly reversible: move, delete, undo."
@@ -184,7 +184,7 @@
   },
   "outOfScopeV1": [
     "Animated module interiors (hook: sprite pipeline returns static frames now; a frames[] extension is reserved in the sprite cache API)",
-    "Resource/economy constraints",
+    "Resource/economy constraints in Creative mode (Adventure mode has them: docs/design/adventure.md)",
     "Real-time multiplayer / backend (share LINKS exist — see systems.shareCodes)",
     "Sound"
   ],
