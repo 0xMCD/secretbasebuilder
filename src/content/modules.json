@@ -503,6 +503,24 @@
       "tags": ["connector", "vertical", "pole", "slide", "one-way"],
       "blurb": "Whoosh! The fastest way down. (Only down.)",
       "sizes": [ { "w": 1, "h": 2 }, { "w": 1, "h": 3 } ]
+    },
+    {
+      "id": "museum",
+      "name": "Treasure Museum",
+      "category": "utility",
+      "rarity": "rare",
+      "tags": ["museum", "treasure", "display", "collection", "digging"],
+      "blurb": "Glass cases for everything you dig up. Please don't lick the exhibits.",
+      "sizes": [ { "w": 2, "h": 1 }, { "w": 3, "h": 1 }, { "w": 4, "h": 2 } ]
+    },
+    {
+      "id": "periscope",
+      "name": "Periscope Room",
+      "category": "ops",
+      "rarity": "rare",
+      "tags": ["periscope", "spy", "lookout", "sonar", "treasure"],
+      "blurb": "Spy on the surface. Tap it to ping the dirt for buried treasure!",
+      "sizes": [ { "w": 2, "h": 1 }, { "w": 3, "h": 1 } ]
     }
   ]
 }

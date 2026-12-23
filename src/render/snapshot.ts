@@ -13,6 +13,8 @@ import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawConnectors } from './renderer';
 import { getSprite, variantForId } from './sprites';
 import { drawCarsStatic } from './elevators';
+import { drawDirtFinds, drawDisplays } from './treasures';
+import { drawScopeScreens, drawScopeTubes } from './periscope';
 
 const OUT_CELL = 128; // output px per cell — poster-sized without being huge
 const BANNER_H = 72;
@@ -86,6 +88,8 @@ export function downloadSnapshot(): void {
   c.translate(-minX * ART_CELL, -minY * ART_CELL);
   const roomPlacements = withCore(state.placements.filter((p) => getDef(p.defId)?.layer !== 'decor'));
   const decorPlacements = state.placements.filter((p) => getDef(p.defId)?.layer === 'decor');
+  drawDirtFinds(c, state, { x0: minX, y0: minY, x1: maxX, y1: maxY }, 0);
+  drawScopeTubes(c, roomPlacements, 0);
   drawExcavation(c, roomPlacements);
   drawEntranceShaft(c, roomPlacements);
   const drawSprite = (p: (typeof state.placements)[number]) => {
@@ -93,6 +97,8 @@ export function downloadSnapshot(): void {
     if (def) c.drawImage(getSprite(def, p.theme, variantForId(p.id)).image, p.x * ART_CELL, p.y * ART_CELL);
   };
   roomPlacements.forEach(drawSprite);
+  drawDisplays(c, roomPlacements, state.treasures);
+  drawScopeScreens(c, roomPlacements, env, 0, 0);
   drawConnectors(c, roomPlacements);
   drawEntranceOpening(c, roomPlacements);
   decorPlacements.forEach(drawSprite);

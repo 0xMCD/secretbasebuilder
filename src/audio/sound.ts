@@ -174,6 +174,23 @@ export const sfx = {
     tone(150, 0.32, { type: 'sawtooth', vol: 0.025, glide: 1.5 });
     noise(0.3, { freq: 420, q: 3, vol: 0.06, delay: 0.05 });
   },
+  /** A spade biting into dirt. */
+  dig(): void {
+    noise(0.14, { freq: 420, q: 0.8, vol: 0.4, type: 'lowpass' });
+    noise(0.1, { freq: 2200, q: 1.5, vol: 0.08, delay: 0.03 });
+    tone(140, 0.09, { type: 'triangle', vol: 0.14, glide: 0.6 });
+  },
+  /** Treasure! A bright little ta-da. */
+  treasure(): void {
+    if (!throttle('treasure', 300)) return;
+    noise(0.2, { freq: 300, q: 0.8, vol: 0.35, type: 'lowpass' });
+    [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.11, delay: 0.08 + i * 0.07 }));
+    tone(2093, 0.6, { type: 'sine', vol: 0.05, delay: 0.38 });
+  },
+  /** Submarine sonar: ping… ping… */
+  sonar(): void {
+    for (let i = 0; i < 3; i++) tone(1040, 1.1, { type: 'sine', vol: 0.1 - i * 0.03, glide: 0.92, delay: i * 1.1 });
+  },
   /** Rocket test-fire: countdown beeps, then a long roar. */
   rocket(): void {
     for (let i = 0; i < 3; i++) tone(660, 0.12, { type: 'square', vol: 0.07, delay: i * 0.8 });

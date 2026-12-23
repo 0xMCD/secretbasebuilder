@@ -1,7 +1,7 @@
 /**
  * Draws everything that isn't a module.
  *
- * STATIC layers (sky, sun/moon, layered dirt + buried treasure, surface,
+ * STATIC layers (sky, sun/moon, layered dirt + bones + worms, surface,
  * structure, hatch) are authored in a 64px-per-cell LOGICAL space as plain
  * rect fills. They are RECORDED once per environment into a display list
  * (paintStatic → Recorder) and then replayed three ways:
@@ -525,7 +525,7 @@ function drawCelestialBody(ctx: Ctx, env: EnvironmentDef): void {
   }
 }
 
-// --- dirt: wavy strata darkening with depth, roots, stones, treasure ---
+// --- dirt: wavy strata darkening with depth, roots, stones ---
 
 type SurfaceStyle = 'grass' | 'sand' | 'snow' | 'roof';
 
@@ -714,38 +714,19 @@ function blockDisc(ctx: Ctx, color: string, cx: number, cy: number, r: number): 
   }
 }
 
-/** Buried secrets kids can spot while scrolling: gems, bones, worms, fossils, coins. */
+/** Bones and worms to spot while scrolling. Anything that looks like loot is
+ * real: diggable treasure is drawn live (render/treasures.ts). */
 function drawEasterEggs(ctx: Ctx, rng: Rng): void {
-  const GEM_COLORS = ['#7fd4ff', '#ff8fdc', '#a5ff9e', '#ffd77f', '#c9a5ff'];
-  const depth = WORLD_H - GROUND_Y;
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 16; i++) {
     const x = rng.int(30, WORLD_W - 30);
     const y = rng.int(GROUND_Y + 60, WORLD_H - 40);
-    const deepHalf = y > GROUND_Y + depth * 0.5;
-    const kind = rng.int(0, deepHalf ? 4 : 3);
     // a soft dark pocket in the soil makes each find pop
     ctx.globalAlpha = 0.1;
     ctx.fillStyle = '#000000';
     ctx.fillRect(x - 4, y - 2, 28, 14);
     ctx.fillRect(x - 2, y - 4, 24, 18);
     ctx.globalAlpha = 1;
-    if (kind === 0) {
-      const c = GEM_COLORS[rng.int(0, GEM_COLORS.length - 1)];
-      for (let g = 0, n = rng.int(2, 3); g < n; g++) {
-        const gx = x + g * 9;
-        const gy = y + rng.int(-4, 4);
-        ctx.fillStyle = mix(c, '#000000', 0.35);
-        ctx.fillRect(gx + 2.5, gy - 0.5, 5, 11);
-        ctx.fillRect(gx - 0.5, gy + 2.5, 11, 5);
-        ctx.fillStyle = c;
-        ctx.fillRect(gx + 3, gy, 4, 10);
-        ctx.fillRect(gx, gy + 3, 10, 4);
-        ctx.fillStyle = mix(c, '#ffffff', 0.45);
-        ctx.fillRect(gx + 3, gy + 3, 2, 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(gx + 4, gy + 1.5, 1.25, 1.25); // sparkle
-      }
-    } else if (kind === 1) {
+    if (rng.chance(0.5)) {
       ctx.fillStyle = '#b8b0a0';
       ctx.fillRect(x - 0.5, y + 2.5, 19, 5);
       ctx.fillStyle = '#e8e2d0';
@@ -761,32 +742,13 @@ function drawEasterEggs(ctx: Ctx, rng: Rng): void {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(bx + 1, by + 1, 1.5, 1.25);
       }
-    } else if (kind === 2) {
+    } else {
       ctx.fillStyle = '#e88aa0';
       for (let s = 0; s < 5; s++) ctx.fillRect(x + s * 4, y + (s % 2 === 0 ? 0 : 3), 5, 5);
       ctx.fillStyle = '#f5b8c6';
       for (let s = 0; s < 5; s++) ctx.fillRect(x + s * 4 + 1, y + (s % 2 === 0 ? 0 : 3) + 0.75, 2.5, 1);
       ctx.fillStyle = '#472531';
       ctx.fillRect(x + 1, y + 1.5, 1.5, 1.5); // eye
-    } else if (kind === 3) {
-      // ammonite fossil: spiral of shrinking rings
-      blockDisc(ctx, '#a89a82', x + 8, y + 5, 8);
-      blockDisc(ctx, '#d8ccb2', x + 8, y + 5, 7);
-      blockDisc(ctx, '#a89a82', x + 9, y + 4.5, 5);
-      blockDisc(ctx, '#d8ccb2', x + 9, y + 4.5, 4);
-      blockDisc(ctx, '#a89a82', x + 9.5, y + 4.75, 2);
-      ctx.fillStyle = '#a89a82';
-      for (let r = 0; r < 6; r++) ctx.fillRect(x + 1 + r * 2.5, y + 5 - (r % 2) * 3, 0.5, 4);
-    } else {
-      // little coin stash (deep only)
-      for (let cnum = 0; cnum < 4; cnum++) {
-        const cx = x + cnum * 5 + (cnum % 2) * 2;
-        const cy = y + 6 - (cnum % 2) * 3;
-        blockDisc(ctx, '#b8862e', cx, cy, 2.75);
-        blockDisc(ctx, '#f5c542', cx, cy, 2.25);
-        ctx.fillStyle = '#fff3c2';
-        ctx.fillRect(cx - 1, cy - 1.5, 1, 1);
-      }
     }
   }
 }

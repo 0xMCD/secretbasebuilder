@@ -17,7 +17,8 @@ export type Condition =
   | { type: 'floors'; count: number }
   | { type: 'minRooms'; count: number }
   | { type: 'maxRooms'; count: number }
-  | { type: 'connected' };
+  | { type: 'connected' }
+  | { type: 'treasures'; count: number };
 
 export interface Challenge {
   id: string;
@@ -48,13 +49,15 @@ export function describeCondition(c: Condition): string {
       return `No more than ${c.count} rooms`;
     case 'connected':
       return 'Everything connected (doors, stairs, elevators…)';
+    case 'treasures':
+      return `${c.count} buried treasures dug up`;
   }
 }
 
 const isRoom = (p: Placement): boolean => getDef(p.defId)?.layer !== 'decor';
 const kindOf = (p: Placement): string => getDef(p.defId)?.kind ?? '';
 
-export function checkCondition(c: Condition, placements: Placement[]): boolean {
+export function checkCondition(c: Condition, placements: Placement[], treasures: string[] = []): boolean {
   const rooms = placements.filter(isRoom);
   // hallways/shafts are circulation, not rooms, for counting conditions
   const counted = rooms.filter((p) => !isConnectorPlacement(p));
@@ -78,11 +81,13 @@ export function checkCondition(c: Condition, placements: Placement[]): boolean {
     case 'connected':
       // residents can walk everywhere from the core shaft (same rule as the renderer)
       return rooms.length > 0 && strandedIds(placements).length === 0;
+    case 'treasures':
+      return treasures.length >= c.count;
   }
 }
 
-export function checkChallenge(ch: Challenge, placements: Placement[]): boolean {
-  return ch.conditions.every((c) => checkCondition(c, placements));
+export function checkChallenge(ch: Challenge, placements: Placement[], treasures: string[] = []): boolean {
+  return ch.conditions.every((c) => checkCondition(c, placements, treasures));
 }
 
 /** Ids of all challenges the current base satisfies right now. */

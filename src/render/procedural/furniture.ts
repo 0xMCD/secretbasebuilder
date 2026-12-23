@@ -17,7 +17,7 @@ import {
   petstoreP, poolP, skateparkP, soccerP, theaterP, trampolineP, vrroomP,
 } from './roomsFun';
 import {
-  commandP, elevatorP, firepoleP, secretdoorP, garageP, gemmineP, labP, ladderP, observatoryP,
+  commandP, elevatorP, firepoleP, museumP, periscopeP, secretdoorP, garageP, gemmineP, labP, ladderP, observatoryP,
   racegarageP, siloP, stairsP, vaultP,
 } from './roomsOps';
 import {
@@ -85,6 +85,8 @@ export const PAINTERS: Record<string, Painter> = {
   firepole: firepoleP,
   secretdoor: secretdoorP,
   silo: siloP,
+  museum: museumP,
+  periscope: periscopeP,
   // decor props (transparent background, placed inside rooms)
   plantpot: plantpotP,
   trophy: trophyP,

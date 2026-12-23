@@ -6,12 +6,14 @@
  *   silo        → rocket test-fire: countdown strobes, engine flame, steam
  *   discoball   → dance party: orbiting colored spots + every resident dances
  *   aquarium    → feeding time: flakes rain down, fish dart up
+ *   periscope   → sonar ping: buried treasure lights up (render/treasures.ts)
  *   trampoline  → bounce show: balls fly, stars pop
  */
 import { ART_CELL, placementRect } from '../core/grid';
 import { getDef } from '../core/catalog';
 import type { Placement } from '../core/types';
 import { startParty } from './agents';
+import { sonar } from './treasures';
 import { sfx } from '../audio/sound';
 
 interface Reaction {
@@ -28,6 +30,7 @@ const DURATIONS: Record<string, number> = {
   discoball: 8000,
   aquarium: 5000,
   trampoline: 4000,
+  periscope: 6000,
 };
 
 const active = new Map<string, Reaction>();
@@ -64,6 +67,10 @@ export function triggerReaction(p: Placement | undefined): boolean {
       break;
     case 'trampoline':
       sfx.boing();
+      break;
+    case 'periscope':
+      sfx.sonar();
+      sonar((rect.x + rect.w / 2) * ART_CELL, (rect.y + rect.h / 2) * ART_CELL);
       break;
   }
   return true;

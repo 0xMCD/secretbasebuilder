@@ -2,6 +2,7 @@
  * Canvas gestures via Pointer Events (mouse + touch unified):
  *   drag empty space → pan · drag a placed module → move it · tap → select
  *   tap with a catalog card ARMED → place it there (tap-tap placement)
+ *   tap a lump in the dirt → dig (input/digging.ts)
  *   wheel / trackpad swipe → pan (zoom mode: wheel zooms, double-tap a room
  *   glides in) · two-finger pinch / trackpad pinch → zoom, always
  */
@@ -19,9 +20,11 @@ import {
 } from '../render/renderer';
 import { afterPlace } from './autoConnect';
 import { getZoomMode } from './zoomMode';
+import { digAt } from './digging';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
 const DOUBLE_TAP_MS = 320;
+const FINGER = 24; // px: how far off a buried treasure a tap can land
 
 interface PointerInfo {
   x: number;
@@ -193,6 +196,12 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       const isDouble = getZoomMode() && !!placement && lastTap.id === movingId && now - lastTap.at < DOUBLE_TAP_MS;
       lastTap = isDouble ? { at: 0, id: null } : { at: now, id: movingId };
       select(movingId);
+      if (!placement && e.type === 'pointerup') {
+        // open ground: maybe there's treasure under that finger
+        const cam = getCamera();
+        const p = pos(e);
+        digAt(cam.offsetX + p.x / cam.zoom, cam.offsetY + p.y / cam.zoom, FINGER / cam.zoom);
+      }
       if (placement) {
         if (isDouble) {
           zoomToPlacement(placement);

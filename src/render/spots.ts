@@ -10,7 +10,11 @@
  * around / using the room (activities.ts handles that).
  */
 
-export type SpotKind = 'sleep' | 'sit' | 'watch' | 'swim' | 'bounce';
+export type SpotKind =
+  | 'sleep' | 'sit' | 'watch' | 'swim' | 'bounce'
+  // not for residents: anchors for things drawn live in the room
+  | 'display' // a museum case's cushion (render/treasures.ts)
+  | 'scope' | 'lens'; // periscope tube + round screen (render/periscope.ts)
 
 export interface Spot {
   kind: SpotKind;

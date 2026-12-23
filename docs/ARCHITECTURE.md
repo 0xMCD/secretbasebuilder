@@ -66,9 +66,13 @@ React components and the renderer both subscribe. The selection inspector
 ### Save format (`persistence/save.ts`)
 
 ```json
-{ "version": 1, "baseName": "...", "environmentId": "suburban",
-  "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }] }
+{ "version": 3, "baseName": "...", "environmentId": "suburban",
+  "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }],
+  "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345 }
 ```
+v2 added `completedChallenges`; v3 added `treasures` (finds, oldest first) and
+`digSeed` (deals where everything is buried). Older saves get no finds and a
+seed derived from the save, so it's stable across reloads.
 Versioned; loaders migrate or reject gracefully. Import skips unknown
 `defId`/`theme` values and reports the skipped count.
 
@@ -149,7 +153,7 @@ placement pops are always animating).
 each frame (~16 rects), then two seamless repeating PARALLAX scenery strips
 (far/near, cached per environment, sliding slower than the world), then the
 recorded world layers. The static world layers (layered dirt +
-roots/stones/buried treasure, surface, props, structure, hatch lid) are
+roots/stones/bones, surface, props, structure, hatch lid) are
 painted as plain rect fills in a 64px-per-cell logical space and RECORDED
 once per environment into a display list. That list is replayed (a) into a
 coarse whole-world canvas (~20MB) — the base layer and zoomed-out view;
@@ -164,6 +168,18 @@ it only resolves in (b)/(c). Rule: static env painters may only use
 soft occlusion shadow and a jagged packed-soil rim (it looks dug in, not
 pasted on); after dark, a warm additive glow leaks from rooms into the soil.
 Soft shapes are blurred once per room size into tiny cached masks.
+
+**Treasure (`core/treasures.ts`, `input/digging.ts`, `render/treasures.ts`):**
+`burials(seed)` places every catalog treasure deterministically (file order
+matters: only append to `treasures.json`), so saves hold just the seed and the
+finds. `startDigWatch` collects anything a room lands on; `digAt` handles
+taps. Rendering is all live: lumps, holes, sonar and the find animation, plus
+`drawDisplays`, which puts finds on the `display` spots museum painters mark.
+Sprites: `procedural/treasures.ts` (96px, one painter per id).
+
+**Periscope (`render/periscope.ts`):** the tube is drawn before rooms (rooms in
+the way hide it); the screen crops the coarse environment canvas at the
+painter's `lens` spot.
 
 **Entrance (`render/entrance.ts`):** with the core shaft present the hatch
 opens straight into it (the shaft is a regular elevator sprite + cab). Only

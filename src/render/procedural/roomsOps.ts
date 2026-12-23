@@ -1,10 +1,12 @@
 /**
  * Painters: secret-ops & infrastructure rooms (256 art px per cell).
  * lab · command · vault · garage · racegarage · elevator · silo · firepole · secretdoor
+ * museum · periscope
  */
 import { fx } from '../fx';
+import { spot } from '../spots';
 import {
-  barrel, disc, figure, halo, hl, pixelText, r, ring, sh, shadow, wallScreen, type Ctx, type Painter,
+  barrel, ceilingLamp, disc, figure, halo, hl, pixelText, r, ring, sh, shadow, wallScreen, type Ctx, type Painter,
 } from './kit';
 import type { ThemePalette } from '../../core/types';
 
@@ -934,5 +936,135 @@ export const secretdoorP: Painter = (ctx, room, pal, rng, _def, theme) => {
         }
       }
     });
+  }
+};
+
+/** Museum case metrics — render/treasures.ts puts finds on the cushions. */
+const CASE_W = 92;
+const CASE_GLASS = 88;
+
+function displayCase(ctx: Ctx, pal: ThemePalette, cx: number, base: number, plinth: number): void {
+  const top = base - plinth;
+  const x = cx - CASE_W / 2;
+  if (plinth > 0) {
+    r(ctx, pal.furniture, x + 6, top, CASE_W - 12, plinth);
+    hl(ctx, x + 6, top, 4, plinth, 0.25);
+    sh(ctx, x + CASE_W - 14, top, 8, plinth, 0.25);
+    r(ctx, pal.furnitureDark, x + 14, top + 12, CASE_W - 28, Math.max(0, plinth - 24)); // panel
+    r(ctx, '#f5c542', cx - 13, top + plinth / 2 - 5, 26, 10); // brass plate
+    r(ctx, '#8a641c', cx - 9, top + plinth / 2 - 1, 18, 2);
+  }
+  // glass box over a velvet cushion
+  r(ctx, '#1b2430', x + 2, top - CASE_GLASS, CASE_W - 4, CASE_GLASS);
+  hl(ctx, x + 6, top - CASE_GLASS + 4, CASE_W - 12, CASE_GLASS - 8, 0.05);
+  r(ctx, pal.trim, x, top - CASE_GLASS - 4, CASE_W, 6);
+  r(ctx, pal.trim, x, top - CASE_GLASS, 3, CASE_GLASS);
+  r(ctx, pal.trim, x + CASE_W - 3, top - CASE_GLASS, 3, CASE_GLASS);
+  r(ctx, pal.trim, x - 2, top - 4, CASE_W + 4, 7);
+  r(ctx, '#9c2742', x + 12, top - 12, CASE_W - 24, 8);
+  hl(ctx, x + 12, top - 12, CASE_W - 24, 2, 0.35);
+  halo(ctx, '#fff3c2', x + 10, top - CASE_GLASS, CASE_W - 20, 30, 0.12); // case light
+  spot(ctx, { kind: 'display', x, y: top - 12, w: CASE_W, face: 1 });
+}
+
+/** Treasure museum: rows of lit glass cases waiting for whatever gets dug up. */
+export const museumP: Painter = (ctx, room, pal, _rng, _def, theme) => {
+  const n = Math.max(2, Math.floor((room.w - 24) / 112));
+  const pitch = (room.w - 16) / n;
+  const at = (i: number) => room.x + 8 + pitch * (i + 0.5);
+  if (room.h > 300) {
+    // upper gallery: a balcony of cases along the back wall
+    const gy = room.floor - 226;
+    for (let i = 0; i < n; i++) displayCase(ctx, pal, at(i), gy, 0);
+    r(ctx, pal.furniture, room.x, gy, room.w, 12);
+    hl(ctx, room.x, gy, room.w, 3, 0.3);
+    sh(ctx, room.x, gy + 12, room.w, 8, 0.3);
+    for (let x = room.x + 30; x < room.x + room.w - 20; x += 150) {
+      r(ctx, pal.furnitureDark, x, gy + 12, 10, 16); // corbels
+      r(ctx, pal.furnitureDark, x + 3, gy + 28, 4, 8);
+    }
+    // banner between the galleries' lamps
+    const bw = 190;
+    const bx = room.x + room.w / 2 - bw / 2;
+    r(ctx, '#9c2742', bx, room.y + 14, bw, 40);
+    r(ctx, '#f5c542', bx, room.y + 14, bw, 4);
+    r(ctx, '#f5c542', bx, room.y + 50, bw, 4);
+    pixelText(ctx, '#ffe9c2', 'MUSEUM', bx + 28, room.y + 24, 6);
+  }
+  for (let i = 0; i < n; i++) displayCase(ctx, pal, at(i), room.floor, 50);
+  if (room.h <= 300) {
+    for (let i = 0; i < n - 1; i += 2) ceilingLamp(ctx, pal, theme, (at(i) + at(i + 1)) / 2, room.y);
+  }
+  // velvet rope along the front
+  for (let i = 1; i < n; i++) {
+    const x = Math.round((at(i - 1) + at(i)) / 2);
+    r(ctx, '#f5c542', x - 2, room.floor - 34, 5, 34);
+    disc(ctx, '#f5c542', x, room.floor - 36, 5);
+  }
+};
+
+/** Periscope room: the scope drops from the ceiling, a round screen shows
+ * the surface (live: render/periscope.ts), and a sonar table hunts treasure. */
+export const periscopeP: Painter = (ctx, room, pal, _rng, _def, theme) => {
+  const cx = room.x + room.w * 0.32;
+  // the tube: polished, banded, with an eyepiece and fold-down handles
+  const eye = room.floor - 84;
+  sh(ctx, cx - 26, room.y, 52, 10, 0.4);
+  r(ctx, pal.furnitureDark, cx - 26, room.y, 52, 12); // ceiling gland
+  r(ctx, pal.glow, cx - 26, room.y + 10, 52, 2);
+  r(ctx, '#7f8c99', cx - 13, room.y + 12, 26, eye - room.y - 12);
+  r(ctx, '#c2ced8', cx - 9, room.y + 12, 6, eye - room.y - 12);
+  r(ctx, '#55626e', cx + 8, room.y + 12, 5, eye - room.y - 12);
+  for (let y = room.y + 30; y < eye - 10; y += 34) r(ctx, '#c9973a', cx - 15, y, 30, 6);
+  r(ctx, '#3b4652', cx - 22, eye, 44, 34); // head
+  r(ctx, '#c9973a', cx - 22, eye, 44, 5);
+  r(ctx, '#14181d', cx - 14, eye + 10, 12, 12); // eyepieces
+  r(ctx, '#14181d', cx + 2, eye + 10, 12, 12);
+  r(ctx, '#7fe6ff', cx - 11, eye + 13, 5, 5);
+  r(ctx, '#7fe6ff', cx + 5, eye + 13, 5, 5);
+  for (const s of [-1, 1]) {
+    r(ctx, '#7f8c99', s < 0 ? cx - 46 : cx + 22, eye + 20, 24, 6); // handles
+    r(ctx, '#14181d', s < 0 ? cx - 54 : cx + 42, eye + 16, 12, 14);
+  }
+  spot(ctx, { kind: 'scope', x: cx, y: room.y, w: 26, face: 1 });
+  // round surface screen
+  const rad = Math.min(62, room.h * 0.33);
+  const sx = room.x + room.w * (room.w > 600 ? 0.56 : 0.72);
+  const sy = room.y + 14 + rad;
+  disc(ctx, pal.furnitureDark, sx, sy, rad + 10);
+  disc(ctx, pal.trim, sx, sy, rad + 6);
+  disc(ctx, '#0b1a24', sx, sy, rad);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.39;
+    r(ctx, pal.glow, sx + Math.cos(a) * (rad + 6) - 2, sy + Math.sin(a) * (rad + 6) - 2, 4, 4); // rivets
+  }
+  spot(ctx, { kind: 'lens', x: sx - rad, y: sy, w: rad * 2, face: 1 });
+  // sonar desk under the screen
+  const dw = Math.min(room.w * 0.42, 190);
+  const dx = sx - dw / 2;
+  r(ctx, pal.furniture, dx, room.floor - 44, dw, 44);
+  hl(ctx, dx, room.floor - 44, dw, 4, 0.3);
+  r(ctx, pal.furnitureDark, dx + 8, room.floor - 32, dw - 16, 32);
+  r(ctx, '#0f2a1e', dx + 14, room.floor - 28, 46, 22);
+  r(ctx, '#3dff7a', dx + 36, room.floor - 26, 2, 18);
+  r(ctx, '#3dff7a', dx + 18, room.floor - 18, 38, 2);
+  fx(ctx, { kind: 'blink', x: dx + 46, y: room.floor - 24, w: 5, h: 5, color: '#a5ffbf' });
+  fx(ctx, { kind: 'flicker', x: dx + 14, y: room.floor - 28, w: 46, h: 22, color: '#3dff7a' });
+  for (let i = 0; i < 5; i++) r(ctx, ['#ff5555', '#ffd166', '#3dff7a', '#38e1ff', '#ffd166'][i], dx + 72 + i * 14, room.floor - 26, 8, 8);
+  r(ctx, pal.trim, dx + 72, room.floor - 13, 60, 4);
+  if (room.w > 600) {
+    // chart wall: a map of the dirt, with a big red X
+    const mx = room.x + room.w - 176;
+    r(ctx, pal.furnitureDark, mx, room.y + 26, 150, 96);
+    r(ctx, '#e8d6a8', mx + 5, room.y + 31, 140, 86);
+    r(ctx, '#7fae62', mx + 5, room.y + 31, 140, 16);
+    r(ctx, '#b98f5a', mx + 5, room.y + 47, 140, 36);
+    r(ctx, '#8a6238', mx + 5, room.y + 83, 140, 34);
+    for (let i = 0; i < 9; i++) r(ctx, '#3b2418', mx + 18 + i * 10, room.y + 56 + Math.round(Math.sin(i * 0.9) * 6) + i * 3, 5, 3);
+    for (let i = -4; i <= 4; i++) {
+      r(ctx, '#e2374f', mx + 120 + i * 2, room.y + 94 + i * 2, 4, 4);
+      r(ctx, '#e2374f', mx + 120 + i * 2, room.y + 94 - i * 2, 4, 4);
+    }
+    ceilingLamp(ctx, pal, theme, mx + 75, room.y);
   }
 };

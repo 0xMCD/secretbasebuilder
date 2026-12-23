@@ -17,6 +17,8 @@ export function initialState(): GameState {
     selectedId: null,
     needsEnvironmentPick: true,
     completedChallenges: [],
+    treasures: [],
+    digSeed: 0, // dealt when a new base starts
   };
 }
 

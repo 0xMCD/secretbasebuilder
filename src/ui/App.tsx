@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadBase, removeModule } from '../core/actions';
+import { openSharedBase, removeModule } from '../core/actions';
 import { getState } from '../core/store';
-import type { SaveFileV2 } from '../core/types';
+import type { SaveFileV3 } from '../core/types';
 import { redo, undo } from '../core/undo';
 import { attachPointerController } from '../input/pointerController';
 import { fitWholeBase, initRenderer, zoomBy } from '../render/renderer';
 import { arm } from '../input/armed';
+import { startDigWatch } from '../input/digging';
 import { getDef } from '../core/catalog';
 import { deserialize, loadAutosave, startAutosave } from '../persistence/save';
 import { decodeShare, shareCodeFromHash } from '../persistence/share';
@@ -26,7 +27,7 @@ export function App() {
   const armedDef = armed ? getDef(armed.defId) : undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // A base arriving via share link, awaiting the player's OK to replace theirs.
-  const [pendingShare, setPendingShare] = useState<SaveFileV2 | null>(null);
+  const [pendingShare, setPendingShare] = useState<SaveFileV3 | null>(null);
 
   useEffect(() => {
     const code = shareCodeFromHash(location.hash);
@@ -38,7 +39,7 @@ export function App() {
         if (getState().placements.length > 0) {
           setPendingShare(save); // don't silently clobber their base
         } else {
-          loadBase(save.baseName, save.environmentId, save.placements);
+          openSharedBase(save);
         }
       })
       .catch(() => {
@@ -51,6 +52,7 @@ export function App() {
     const stopRenderer = initRenderer(canvas);
     const stopPointer = attachPointerController(canvas);
     const stopAutosave = startAutosave();
+    const stopDigWatch = startDigWatch();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -71,6 +73,7 @@ export function App() {
 
     return () => {
       window.removeEventListener('keydown', onKey);
+      stopDigWatch();
       stopAutosave();
       stopPointer();
       stopRenderer();
@@ -133,7 +136,7 @@ export function App() {
               <button
                 className="btn active"
                 onClick={() => {
-                  loadBase(pendingShare.baseName, pendingShare.environmentId, pendingShare.placements);
+                  openSharedBase(pendingShare);
                   setPendingShare(null);
                 }}
               >

@@ -96,6 +96,23 @@
         { "type": "minRooms", "count": 15 },
         { "type": "connected" }
       ]
+    },
+    {
+      "id": "treasure-hunter",
+      "emoji": "⛏️",
+      "name": "Treasure Hunter",
+      "blurb": "Something is glinting in the dirt. Tap it to dig, or build right on top!",
+      "conditions": [{ "type": "treasures", "count": 5 }]
+    },
+    {
+      "id": "grand-opening",
+      "emoji": "🏺",
+      "name": "Grand Opening",
+      "blurb": "Open a museum with plenty to show, right next to the dinosaurs.",
+      "conditions": [
+        { "type": "adjacentKinds", "a": "museum", "b": "dinoexhibit" },
+        { "type": "treasures", "count": 10 }
+      ]
     }
   ]
 }

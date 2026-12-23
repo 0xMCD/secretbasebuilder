@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { getState, resetState } from './store';
 import {
   clearBase,
+  confirmEnvironmentPick,
   loadBase,
   moveModule,
   placeModule,
@@ -152,7 +153,7 @@ describe('save serialize/deserialize', () => {
   it('migrates v1 saves (no badges) and round-trips v2 badges', () => {
     // v1: completedChallenges defaults to []
     const v1 = deserialize('{"version":1,"baseName":"Old","environmentId":"suburban","placements":[]}');
-    expect(v1.save.version).toBe(2);
+    expect(v1.save.version).toBe(3);
     expect(v1.save.completedChallenges).toEqual([]);
     // v2: known badges survive, unknown ids are dropped
     const v2 = deserialize(
@@ -189,6 +190,7 @@ describe('loadBase', () => {
 
 describe('share codes', () => {
   it('round-trips a base through encode/decode', async () => {
+    confirmEnvironmentPick('suburban'); // deals the dig seed
     const { encodeShare, decodeShare } = await import('../persistence/share');
     placeModule('bedroom_2x1', 'tech', 10, Y);
     placeModule('silo_2x3', 'fantasy', 14, Y);

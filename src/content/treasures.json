@@ -1,0 +1,31 @@
+{
+  "$comment": "Buried treasures for the Base-o-pedia. Ids are public (saved): never rename/delete, and only ADD AT THE END (burial spots are dealt out in file order, so inserting would move everyone's treasures). layer = how deep it's buried; environment = only found there. Each needs a painter in render/procedural/treasures.ts. Facts must be true. After editing run: npm run validate:content",
+  "treasures": [
+    { "id": "old-coin", "name": "Old Coin", "layer": "shallow", "fact": "People have been using metal coins for more than 2,500 years." },
+    { "id": "lost-marble", "name": "Lost Marble", "layer": "shallow", "fact": "Marbles is an ancient game. Kids in Rome played it too!" },
+    { "id": "rusty-key", "name": "Rusty Key", "layer": "shallow", "fact": "Rust is what iron turns into after it meets water and air. What did this one open?" },
+    { "id": "windup-robot", "name": "Wind-Up Robot", "layer": "shallow", "fact": "Winding it up squeezes a spring. Let go, and the spring does the walking." },
+    { "id": "bottle-message", "name": "Message in a Bottle", "layer": "shallow", "fact": "One real message in a bottle was found 131 years after it went into the sea." },
+    { "id": "ancient-pot", "name": "Ancient Pot", "layer": "shallow", "fact": "The oldest pots ever dug up are about 20,000 years old." },
+    { "id": "ammonite", "name": "Ammonite", "layer": "middle", "fact": "This curly shell belonged to a sea creature related to squid." },
+    { "id": "trilobite", "name": "Trilobite", "layer": "middle", "fact": "Trilobites crawled along the sea floor long before the first dinosaurs." },
+    { "id": "geode", "name": "Geode", "layer": "middle", "fact": "A plain old rock on the outside. Sparkling crystals on the inside." },
+    { "id": "golden-crown", "name": "Golden Crown", "layer": "middle", "fact": "Gold never rusts. It can still shine after thousands of years underground." },
+    { "id": "pocket-watch", "name": "Pocket Watch", "layer": "middle", "fact": "Before wristwatches, people carried the time in their pocket." },
+    { "id": "amber-bug", "name": "Bug in Amber", "layer": "middle", "fact": "Amber is tree resin that turned hard. This bug got stuck millions of years ago." },
+    { "id": "dino-egg", "name": "Dinosaur Egg", "layer": "deep", "fact": "The longest dinosaur eggs ever found are about as long as two school rulers." },
+    { "id": "trex-tooth", "name": "T. rex Tooth", "layer": "deep", "fact": "T. rex had about 60 teeth, and the biggest were longer than a banana." },
+    { "id": "meteorite", "name": "Meteorite", "layer": "deep", "fact": "A rock from space! Most meteorites are about 4.5 billion years old." },
+    { "id": "giant-diamond", "name": "Giant Diamond", "layer": "deep", "fact": "Diamonds form more than 100 kilometers down. Old volcanoes carried them up." },
+    { "id": "mammoth-tusk", "name": "Mammoth Tusk", "layer": "deep", "fact": "A few woolly mammoths were still alive when the Great Pyramid was built." },
+    { "id": "mystery-cube", "name": "Mystery Cube", "layer": "deep", "fact": "Nobody knows what it is. It only hums when you're not looking." },
+    { "id": "garden-gnome", "name": "Garden Gnome", "layer": "shallow", "environment": "suburban", "fact": "Somebody buried him right up to his hat. He doesn't seem to mind." },
+    { "id": "oil-lantern", "name": "Oil Lantern", "layer": "shallow", "environment": "cabin", "fact": "Before light bulbs, people burned oil in lanterns to see in the dark." },
+    { "id": "pirate-chest", "name": "Pirate Chest", "layer": "middle", "environment": "beach", "fact": "Real pirates mostly grabbed food, cloth and rope. Gold was a very lucky day." },
+    { "id": "frozen-compass", "name": "Frozen Compass", "layer": "middle", "environment": "mountain", "fact": "A compass needle is a tiny magnet. The whole Earth is a giant one." },
+    { "id": "golden-scarab", "name": "Golden Scarab", "layer": "middle", "environment": "desert", "fact": "People in ancient Egypt wore beetle charms like this for good luck." },
+    { "id": "squirrel-stash", "name": "Squirrel's Stash", "layer": "shallow", "environment": "treehouse", "fact": "Squirrels forget where they hid some of their nuts. Those can grow into trees!" },
+    { "id": "game-cartridge", "name": "Lost Game Cartridge", "layer": "shallow", "environment": "rooftop", "fact": "In 1983, a company really did bury truckloads of its video games in the desert." },
+    { "id": "obsidian-shard", "name": "Obsidian Shard", "layer": "deep", "environment": "volcano", "fact": "Obsidian is glass made by volcanoes, when lava cools down super fast." }
+  ]
+}

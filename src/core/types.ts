@@ -118,6 +118,10 @@ export interface GameState {
   needsEnvironmentPick: boolean;
   /** Blueprint-challenge badges earned (challenge ids, persisted, never revoked). */
   completedChallenges: string[];
+  /** Treasure ids dug up so far, oldest first (persisted, never revoked). */
+  treasures: string[];
+  /** Decides where this base's treasures are buried (core/treasures.ts). */
+  digSeed: number;
 }
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
@@ -134,4 +138,13 @@ export interface SaveFileV2 {
   placements: Placement[];
   completedChallenges: string[];
 }
-export type SaveFile = SaveFileV1 | SaveFileV2;
+export interface SaveFileV3 {
+  version: 3;
+  baseName: string;
+  environmentId: EnvironmentId;
+  placements: Placement[];
+  completedChallenges: string[];
+  treasures: string[];
+  digSeed: number;
+}
+export type SaveFile = SaveFileV1 | SaveFileV2 | SaveFileV3;

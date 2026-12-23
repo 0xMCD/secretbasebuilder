@@ -22,7 +22,7 @@ export function ChallengesButton() {
     const fresh = CHALLENGES.filter(
       (ch) =>
         !state.completedChallenges.includes(ch.id) &&
-        ch.conditions.every((c) => checkCondition(c, state.placements)),
+        ch.conditions.every((c) => checkCondition(c, state.placements, state.treasures)),
     );
     if (fresh.length > 0) {
       // Deferred a tick: child effects run before App's, so stamping
@@ -38,7 +38,7 @@ export function ChallengesButton() {
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.placements]);
+  }, [state.placements, state.treasures]);
 
   const earned = state.completedChallenges.length;
   return (
@@ -83,7 +83,7 @@ function ChallengesPanel({ onClose }: { onClose: () => void }) {
                 <div className="challenge-blurb">{ch.blurb}</div>
                 <ul className="challenge-list">
                   {ch.conditions.map((c, i) => {
-                    const ok = checkCondition(c, state.placements);
+                    const ok = checkCondition(c, state.placements, state.treasures);
                     return (
                       <li key={i} className={ok ? 'ok' : ''}>
                         {ok ? '✓' : '○'} {describeCondition(c)}

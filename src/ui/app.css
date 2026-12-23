@@ -1194,6 +1194,132 @@ canvas.world {
   font-size: 13px;
 }
 
+/* --- Base-o-pedia + treasure finds --- */
+.inspector-museum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 197, 66, 0.1);
+  border: 1px solid rgba(245, 197, 66, 0.4);
+  font-size: 13px;
+}
+
+.book-layer {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd98a;
+}
+
+.book-layer small {
+  font-weight: 400;
+  color: #93a5b8;
+  margin-left: 6px;
+}
+
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.book-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid #2c3745;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.book-card.found {
+  border-color: #a8803a;
+  background: rgba(245, 197, 66, 0.08);
+}
+
+.book-card img,
+.find-card img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.book-card.missing img {
+  filter: brightness(0) invert(1) opacity(0.2);
+}
+
+.book-name {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.book-fact {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #b8c6d6;
+  margin-top: 3px;
+}
+
+.find-card {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2900;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, 94vw);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, #33291a, #1f1a14);
+  border: 2px solid #f5c542;
+  border-radius: 14px;
+  color: #f6ecd6;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 26px rgba(245, 197, 66, 0.3);
+  animation: toast-pop 0.35s ease-out;
+}
+
+/* stack, don't pile up: messages queue below the find card */
+.app:has(.find-card) .challenge-toast {
+  top: 200px;
+}
+.app:has(.find-card) .dig-toast {
+  top: 252px;
+}
+.app:has(.armed-banner) .find-card {
+  top: 136px;
+}
+
+.find-card img {
+  width: 72px;
+  height: 72px;
+}
+
+.find-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.find-card .book-fact {
+  color: #dccfb2;
+}
+
+.find-body {
+  flex: 1;
+}
+
+.find-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* on-canvas switches */
 .canvas-toggle {
   position: absolute;

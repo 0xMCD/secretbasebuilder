@@ -10,6 +10,8 @@ import {
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import { drawCarsBack, drawCarsFront } from './elevators';
 import { drawPole, drawPoleMat } from './procedural/roomsOps';
+import { drawDirtFinds, drawDisplays, drawPops, drawSonar } from './treasures';
+import { drawScopeScreens, drawScopeTubes } from './periscope';
 import { drawSecretDoors, isSecret, secretDebug } from './secrets';
 import { POLE_KIND } from '../core/passages';
 import { accessIssues, type AccessIssue } from '../core/routes';
@@ -357,6 +359,8 @@ function draw(): void {
 
   // Rooms are dug into the soil (rim + shadow), and leak light at night.
   const visibleRooms = roomPlacements.filter(visible);
+  drawDirtFinds(c, state, cull, now);
+  drawScopeTubes(c, roomPlacements, t);
   drawExcavation(c, visibleRooms);
   drawEntranceShaft(c, roomPlacements); // hatch → first room below it
   drawNightGlow(c, visibleRooms, glowAmount(env, t));
@@ -367,6 +371,8 @@ function draw(): void {
   c.imageSmoothingEnabled = smooth;
   if (smooth) c.imageSmoothingQuality = 'medium';
   for (const p of visibleRooms) drawPlacementSprite(c, p, now);
+  drawDisplays(c, roomPlacements, state.treasures, visible);
+  drawScopeScreens(c, roomPlacements, env, t, nightAmount(t), visible);
   drawConnectors(c, roomPlacements);
   drawSecretDoors(c, roomPlacements, dt, visible, (seam) => drawSideSeam(c, seam, roomPlacements));
   drawEntranceOpening(c, roomPlacements);
@@ -395,6 +401,8 @@ function draw(): void {
   drawCarsBack(c);
   drawAgents(c);
   drawCarsFront(c); // riders stand inside the cab, behind its glass
+  drawSonar(c, now);
+  drawPops(c, now);
   drawReactions(c); // steam/confetti/party lights land in front of everyone
   if (ghost) {
     drawGridHint(c);

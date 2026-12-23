@@ -88,6 +88,7 @@ export function drawExcavation(c: CanvasRenderingContext2D, rooms: Placement[]):
 
   // 2) packed-soil rim with a jagged cut edge
   const seg = 12 * U;
+  c.fillStyle = '#000000';
   c.globalAlpha = 0.3;
   for (const { r, seed } of rects) {
     const x0 = r.x * ART_CELL;

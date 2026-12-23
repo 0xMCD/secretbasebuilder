@@ -7,6 +7,7 @@ import { clearAutosave, exportBase, importBase, serialize } from '../persistence
 import { encodeShare, shareUrl } from '../persistence/share';
 import { downloadSnapshot } from '../render/snapshot';
 import { ChallengesButton } from './Challenges';
+import { BookButton } from './Book';
 import { useGameState, useMuted } from './hooks';
 import { setMuted, unlockAudio } from '../audio/sound';
 
@@ -46,8 +47,8 @@ export function TopBar() {
   };
 
   const onShare = async () => {
-    // Badges are earned, not shared — strip them from the share code.
-    const url = shareUrl(await encodeShare({ ...serialize(getState()), completedChallenges: [] }));
+    // Badges and treasures are earned, not shared — strip them from the code.
+    const url = shareUrl(await encodeShare({ ...serialize(getState()), completedChallenges: [], treasures: [] }));
     setShareLink(url);
     try {
       await navigator.clipboard.writeText(url);
@@ -108,6 +109,7 @@ export function TopBar() {
         ↪
       </button>
       <ChallengesButton />
+      <BookButton />
       <button
         className="btn"
         onClick={() => {

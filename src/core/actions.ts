@@ -2,12 +2,13 @@
  * All mutations to game state go through these functions. Undoable actions
  * call recordUndo() first; persistence auto-saves by subscribing to the store.
  */
-import type { DefId, EnvironmentId, Placement, ThemeId } from './types';
+import type { DefId, EnvironmentId, Placement, SaveFileV3, ThemeId } from './types';
 import { getDef, getEnvironment, getTheme } from './catalog';
 import { canPlace } from './grid';
 import { getState, resetState, setState } from './store';
 import { recordUndo, resetUndo } from './undo';
 import { planConnection } from './routes';
+import { getTreasure, newDigSeed } from './treasures';
 
 let uidCounter = 0;
 function uid(): string {
@@ -131,7 +132,7 @@ export function setEnvironment(environmentId: EnvironmentId): void {
 /** Confirms the start-screen environment pick (not undoable). */
 export function confirmEnvironmentPick(environmentId: EnvironmentId): void {
   if (!getEnvironment(environmentId)) return;
-  setState({ environmentId, needsEnvironmentPick: false });
+  setState({ environmentId, needsEnvironmentPick: false, digSeed: getState().digSeed || newDigSeed() });
 }
 
 export function setBaseName(baseName: string): void {
@@ -159,6 +160,8 @@ export function loadBase(
   environmentId: EnvironmentId,
   placements: Placement[],
   completedChallenges: string[] = [],
+  treasures: string[] = [],
+  digSeed: number = newDigSeed(),
 ): void {
   resetUndo();
   setState({
@@ -168,7 +171,25 @@ export function loadBase(
     selectedId: null,
     needsEnvironmentPick: false,
     completedChallenges,
+    treasures,
+    digSeed,
   });
+}
+
+/** Opens a friend's shared base. Badges and treasures are the player's own,
+ * so theirs stay. */
+export function openSharedBase(save: SaveFileV3): void {
+  const { completedChallenges, treasures, digSeed } = getState();
+  loadBase(save.baseName, save.environmentId, save.placements, completedChallenges, treasures, digSeed || newDigSeed());
+}
+
+/** Adds dug-up treasures to the collection (idempotent, not undoable).
+ * Returns the ids that were new. */
+export function collectTreasures(ids: string[]): string[] {
+  const have = getState().treasures;
+  const fresh = ids.filter((id, i) => getTreasure(id) && !have.includes(id) && ids.indexOf(id) === i);
+  if (fresh.length > 0) setState({ treasures: [...have, ...fresh] });
+  return fresh;
 }
 
 /** Awards challenge badges (idempotent; badges are earned, never revoked). */

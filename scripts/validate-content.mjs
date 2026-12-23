@@ -109,7 +109,7 @@ for (const env of environments.environments ?? []) {
 const challenges = read('src/content/challenges.json');
 const kindIdSet = new Set((modules.kinds ?? []).map((k) => k.id));
 const themeIdSet = new Set((themes.themes ?? []).map((t) => t.id));
-const CONDITION_TYPES = ['hasKind', 'adjacentKinds', 'allSameTheme', 'floors', 'minRooms', 'maxRooms', 'connected'];
+const CONDITION_TYPES = ['hasKind', 'adjacentKinds', 'allSameTheme', 'floors', 'minRooms', 'maxRooms', 'connected', 'treasures'];
 checkUnique(challenges.challenges ?? [], 'challenges.json');
 for (const ch of challenges.challenges ?? []) {
   const label = `challenges.json challenge "${ch.id}"`;
@@ -131,6 +131,19 @@ for (const ch of challenges.challenges ?? []) {
       err(`${label}: count must be a positive integer`);
     }
   }
+}
+
+// ---- treasures.json ----
+const treasures = read('src/content/treasures.json').treasures ?? [];
+const envIdSet = new Set((environments.environments ?? []).map((e) => e.id));
+checkUnique(treasures, 'treasures.json');
+for (const t of treasures) {
+  const label = `treasures.json treasure "${t.id}"`;
+  if (!ID.test(t.id ?? '')) err(`${label}: id must match ${ID}`);
+  if (!t.name) err(`${label}: missing name`);
+  if (!t.fact) err(`${label}: missing fact`);
+  if (!['shallow', 'middle', 'deep'].includes(t.layer)) err(`${label}: unknown layer "${t.layer}"`);
+  if (t.environment !== undefined && !envIdSet.has(t.environment)) err(`${label}: unknown environment "${t.environment}"`);
 }
 
 // ---- art-manifest.json ----
@@ -163,5 +176,5 @@ if (errors.length > 0) {
 }
 const defCount = (modules.kinds ?? []).reduce((n, k) => n + k.sizes.length, 0);
 console.log(
-  `Content OK: ${modules.kinds.length} kinds → ${defCount} defs × ${themes.themes.length} themes = ${defCount * themes.themes.length} sprite variants; ${environments.environments.length} environments; ${challenges.challenges.length} challenges; ${artManifest.modules.length} final-art overrides.`,
+  `Content OK: ${modules.kinds.length} kinds → ${defCount} defs × ${themes.themes.length} themes = ${defCount * themes.themes.length} sprite variants; ${environments.environments.length} environments; ${challenges.challenges.length} challenges; ${treasures.length} treasures; ${artManifest.modules.length} final-art overrides.`,
 );

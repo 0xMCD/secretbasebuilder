@@ -5,6 +5,9 @@ import { useGameState } from './hooks';
 import { accessIssues } from '../core/routes';
 import { digTo } from '../input/autoConnect';
 import { useState } from 'react';
+import { TREASURES } from '../core/treasures';
+import { museumSlots } from '../render/treasures';
+import { openBook } from './Book';
 import { sizeLabel } from './format';
 
 /**
@@ -12,7 +15,7 @@ import { sizeLabel } from './format';
  * size (same kind, same spot), or delete it. Moving is direct: drag the module.
  */
 export function Inspector() {
-  const { selectedId, placements } = useGameState();
+  const { selectedId, placements, treasures } = useGameState();
   const [noRoute, setNoRoute] = useState<string | null>(null);
   const placement = placements.find((p) => p.id === selectedId);
   if (!placement) return null;
@@ -70,6 +73,20 @@ export function Inspector() {
               );
             })}
           </div>
+        </div>
+      )}
+      {def.kind === 'museum' && (
+        <div className="inspector-row inspector-museum">
+          <span>
+            {treasures.length === 0
+              ? '⛏️ Nothing to show yet. Look for glints in the dirt!'
+              : treasures.length > museumSlots(placements)
+                ? '🏺 The cases are full. Time for a bigger museum!'
+                : `🏺 ${treasures.length} of ${TREASURES.length} treasures found`}
+          </span>
+          <button className="btn" onClick={openBook}>
+            📖 Book
+          </button>
         </div>
       )}
       {stranded && (

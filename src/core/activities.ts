@@ -56,6 +56,8 @@ export const KIND_ACTIVITY: Record<string, KindActivity> = {
   racegarage: A('use', 0.8, [6, 10]),
   silo: A('use', 0.6, [6, 10]),
   gemmine: A('use', 0.8, [6, 10]),
+  museum: A('use', 1.1, [6, 12]),
+  periscope: A('use', 1, [8, 14]),
   football: A('play', 1.1, [8, 14]),
   soccer: A('play', 1.1, [8, 14]),
   basketball: A('play', 1.1, [8, 14]),
