@@ -3,6 +3,7 @@
  * environment + name). UI state (selection, theme, overlay) is not undoable.
  */
 import type { EnvironmentId, Placement } from './types';
+import { settle } from './economy';
 import { getState, setState } from './store';
 
 interface Snapshot {
@@ -35,14 +36,14 @@ export function undo(): void {
   const prev = past.pop();
   if (!prev) return;
   future.push(snapshot());
-  setState({ ...prev, selectedId: null });
+  setState({ ...prev, ...settle(getState(), prev.placements), selectedId: null });
 }
 
 export function redo(): void {
   const next = future.pop();
   if (!next) return;
   past.push(snapshot());
-  setState({ ...next, selectedId: null });
+  setState({ ...next, ...settle(getState(), next.placements), selectedId: null });
 }
 
 export function canUndo(): boolean {

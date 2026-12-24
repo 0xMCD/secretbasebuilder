@@ -1,5 +1,5 @@
 /**
- * Save format v5 + file export. (Autosave and the two slots: slots.ts.)
+ * Save format v6 + file export. (Autosave and the two slots: slots.ts.)
  * Contract: docs/ARCHITECTURE.md → "Save format". Fields a save doesn't have
  * (or has wrong) get defaults; older versions aren't otherwise migrated. An
  * unreadable save is rejected, never a crash.
@@ -13,7 +13,7 @@ import { getDog, isGift } from '../core/visitors';
 
 export function serialize(state: GameState): SaveFile {
   return {
-    version: 5,
+    version: 6,
     mode: state.mode,
     baseName: state.baseName,
     environmentId: state.environmentId,
@@ -29,8 +29,14 @@ export function serialize(state: GameState): SaveFile {
     digSeed: state.digSeed,
     dogs: state.dogs,
     gifts: state.gifts,
+    earned: state.earned,
+    piles: state.piles,
+    lumps: state.lumps,
   };
 }
+
+/** A whole number, 0 or more. */
+const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 
 export interface DeserializeResult {
   save: SaveFile;
@@ -43,7 +49,7 @@ export function deserialize(json: string): DeserializeResult {
   const raw: unknown = JSON.parse(json);
   if (typeof raw !== 'object' || raw === null) throw new Error('Save file is not an object');
   const file = raw as Omit<Partial<SaveFile>, 'version'> & { version?: number };
-  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 5) {
+  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 6) {
     throw new Error(`Unsupported save version: ${String(file.version)}`);
   }
 
@@ -79,7 +85,7 @@ export function deserialize(json: string): DeserializeResult {
 
   return {
     save: {
-      version: 5,
+      version: 6,
       mode: file.mode === 'adventure' ? 'adventure' : 'creative',
       baseName: typeof file.baseName === 'string' && file.baseName ? file.baseName : 'My Secret Base',
       environmentId,
@@ -93,6 +99,11 @@ export function deserialize(json: string): DeserializeResult {
           : seedFrom(placements[0]?.id ?? String(file.baseName)),
       dogs: ids(file.dogs, (id) => !!getDog(id)),
       gifts: ids(file.gifts, isGift),
+      earned: isCount(file.earned) ? file.earned : 0,
+      piles: Object.fromEntries(
+        Object.entries(typeof file.piles === 'object' && file.piles ? file.piles : {}).filter(([id, n]) => seenIds.has(id) && isCount(n)),
+      ),
+      lumps: Array.isArray(file.lumps) ? [...new Set(file.lumps.filter(isCount))] : [],
     },
     skipped,
   };

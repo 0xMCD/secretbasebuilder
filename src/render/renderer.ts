@@ -11,10 +11,12 @@ import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalo
 import { drawCarsBack, drawCarsFront } from './elevators';
 import { drawPole, drawPoleMat } from './procedural/roomsOps';
 import { drawDirtFinds, drawDisplays, drawPops, drawSonar } from './treasures';
+import { drawFlying, drawLumps, drawPiles } from './gems';
 import { drawScopeScreens, drawScopeTubes } from './periscope';
 import { drawSecretDoors, isSecret, secretDebug } from './secrets';
 import { POLE_KIND } from '../core/passages';
 import { accessIssues, type AccessIssue } from '../core/routes';
+import { looseLumps, NEAR_LUMPS } from '../core/economy';
 import { withCore } from '../core/coreShaft';
 import type { DefId, Placement, ThemePalette, ThemeId } from '../core/types';
 import { getState, subscribe } from '../core/store';
@@ -202,6 +204,12 @@ export function fitWholeBase(): void {
     y0 = Math.min(y0, r.y * ART_CELL);
     y1 = Math.max(y1, (r.y + r.h) * ART_CELL);
   }
+  for (const l of looseLumps(getState())) {
+    if (l.id >= NEAR_LUMPS) continue;
+    x0 = Math.min(x0, l.x * ART_CELL);
+    x1 = Math.max(x1, (l.x + 1) * ART_CELL);
+    y1 = Math.max(y1, (l.y + 1) * ART_CELL);
+  }
   frameRect(x0, y0, x1 - x0, y1 - y0, 1.15, 0.6);
 }
 
@@ -367,6 +375,7 @@ function draw(): void {
   // Rooms are dug into the soil (rim + shadow), and leak light at night.
   const visibleRooms = roomPlacements.filter(visible);
   drawDirtFinds(c, state, cull, now);
+  drawLumps(c, state, cull, cam.zoom, now);
   drawScopeTubes(c, roomPlacements, t);
   drawExcavation(c, visibleRooms);
   drawEntranceShaft(c, roomPlacements); // hatch → first room below it
@@ -410,6 +419,7 @@ function draw(): void {
   drawAgents(c);
   drawEventProps(c); // drone, crate, wishes
   drawCarsFront(c); // riders stand inside the cab, behind its glass
+  drawPiles(c, state, visible, cam.zoom, now);
   drawSonar(c, now);
   drawPops(c, now);
   drawReactions(c); // steam/confetti/party lights land in front of everyone
@@ -430,6 +440,7 @@ function draw(): void {
   drawSelection(c, cam);
   drawStranded(c, cam, now);
   if (state.overlayOn) drawLabels(c, cam);
+  drawFlying(c, cam, now);
 }
 
 const dogCoats = (dogs: string[]): string[] => dogs.map((id) => getDog(id)!.coat);

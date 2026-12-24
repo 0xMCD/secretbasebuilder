@@ -23,6 +23,9 @@ export function initialState(): GameState {
     digSeed: 0, // dealt when a new base starts
     dogs: [],
     gifts: [],
+    earned: 0,
+    piles: {},
+    lumps: [],
   };
 }
 

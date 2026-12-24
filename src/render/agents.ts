@@ -23,6 +23,9 @@ import { ART_CELL, COLS, entranceTarget, placementRect } from '../core/grid';
 import { flood, isPole, passages, poleNode, POLE_KIND } from '../core/passages';
 import { getDef } from '../core/catalog';
 import type { EnvironmentDef, Placement } from '../core/types';
+import { getState } from '../core/store';
+import { leaveGems } from '../core/actions';
+import { dropGem } from './gems';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
@@ -113,6 +116,9 @@ interface Agent {
   shirt: string;
   pants: string;
   skin: string;
+  /** A brand-new room they're off to try out. */
+  trying?: string | null;
+  bubble?: { text: string; until: number } | null;
   /** Guests only (see Guest). */
   guest?: 'inspector' | 'dog';
 }
@@ -334,6 +340,22 @@ function freeSlots(room: RoomNode, act: Activity): number {
   return Math.max(0, free);
 }
 
+/** Adventure: rooms just built that nobody has tried yet. */
+let unseen: string[] = [];
+
+/** Is there a brand-new room this resident can get to? The first to notice goes. */
+function pickUnseen(a: Agent, room: RoomNode): boolean {
+  if (unseen.length === 0) return false;
+  const reach = hopsFrom(links, room.id, enterCost);
+  const id = unseen.find((u) => reach.has(u));
+  if (!id) return false; // not connected yet: somebody goes once it is
+  if (room.id === SURFACE) return true; // come back down first
+  unseen = unseen.filter((u) => u !== id);
+  a.goal = a.trying = id;
+  a.act = KIND_ACTIVITY[rooms.get(id)!.kind].act;
+  return true;
+}
+
 /** Pick the next errand from where the resident stands. */
 function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
   a.goal = null; // don't count ourselves as already headed somewhere
@@ -419,7 +441,11 @@ function beginAct(a: Agent, room: RoomNode): void {
   if (isGuest(a)) {
     a.timer = 4.5; // a good look round, a note, next room
     say(a, ['HMM', 'OOH', 'WOW', 'HA'][Math.floor(Math.random() * 4)], 2.6);
+  } else if (a.trying === room.id) {
+    a.timer = 4; // a quick go, so a new room pays off right away
+    say(a, ['WOW', 'YAY', 'COOL', 'OOH'][Math.floor(Math.random() * 4)], 2.6);
   }
+  a.trying = null;
 }
 
 function endAct(a: Agent): void {
@@ -472,7 +498,7 @@ function spawnAgent(seedIndex: number): Agent {
 // --- guests (P4.5) ---
 
 /** Pops a word over a guest's head. */
-export function say(g: Guest, text: string, seconds = 1.6): void {
+export function say(g: Agent, text: string, seconds = 1.6): void {
   g.bubble = { text, until: performance.now() + seconds * 1000 };
 }
 
@@ -609,8 +635,14 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   const sig = env.id + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
   if (sig === signature) return;
   signature = sig;
+  const before = new Map([...rooms].map(([id, r]) => [id, `${r.left},${r.right},${r.floorY}`]));
   buildGraph(placements, env);
   claims.clear();
+  // Adventure: a room that was just built is somewhere everybody wants to see
+  const isNew = [...rooms.values()].filter((r) => r.place && KIND_ACTIVITY[r.kind] && !before.has(r.id)).map((r) => r.id);
+  unseen = unseen.filter((id) => rooms.has(id));
+  if (getState().mode !== 'adventure') unseen = [];
+  else if (before.size > 0 && isNew.length === 1) unseen.push(isNew[0]);
   if (![...rooms.values()].some(isHome)) {
     agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
     for (const g of guests) g.gone = true;
@@ -635,12 +667,18 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   // Keep agents whose room survived; re-home the rest.
   agents = agents.map((a) => {
     const room = rooms.get(a.roomId);
+    if (room && a.mode === 'act' && before.get(a.roomId) === `${room.left},${room.right},${room.floorY}`) {
+      if (a.claim) claims.add(a.claim); // their room didn't change: carry on
+      return a;
+    }
     if (room) {
       // The graph was rebuilt: old door/hatch targets may be gone. Settle
       // everyone onto their room's floor and let them pick a new errand.
       a.pendingDoor = null;
       a.pendingHatch = null;
       a.pendingHouse = false;
+      if (a.trying && rooms.has(a.trying)) unseen.push(a.trying); // set off again
+      a.trying = null;
       a.goal = null; // errands restart on the new layout
       a.act = null;
       a.pendingAct = false;
@@ -908,6 +946,7 @@ export function updateAgents(
           a.goal = SURFACE;
           a.act = null;
         }
+        const curious = !stargazer && !a.goal && pickUnseen(a, room);
         // Errand weights: residents roam enough that a kid sees them use
         // doors, shafts and the entrance within a minute of watching.
         const roll = Math.random();
@@ -917,7 +956,7 @@ export function updateAgents(
         };
         // Purposeful errand first (always at bedtime): route to a room that's
         // for something, or start the activity if this is the room.
-        const tempted = !bedtime && !room.pole && Math.random() < SLIDE_FUN;
+        const tempted = !a.trying && !bedtime && !room.pole && Math.random() < SLIDE_FUN;
         const slide = tempted ? room.hatches.find((h) => h.slide) : undefined;
         const poleDoor = tempted && !slide
           ? room.doors.find((d) => rooms.get(d.toId)?.hatches.some((h) => h.slide && rooms.get(h.toId)?.pole))
@@ -947,14 +986,14 @@ export function updateAgents(
             }
           }
           if (!errand) {
-            a.goal = null; // can't get there (or it's full): wander instead
+            a.goal = a.trying = null; // can't get there (or it's full): wander instead
             a.act = null;
           }
         }
         if (errand) {
           // set above
         } else if (room.id === SURFACE) {
-          if (bedtime && room.hatches.length > 0 && roll < 0.8) {
+          if (room.hatches.length > 0 && (curious || (bedtime && roll < 0.8))) {
             pickHatch(); // getting late: head back down
           } else if (room.houseDoor !== undefined && roll < 0.4) {
             a.pendingHouse = true; // pop inside the building for a bit
@@ -1093,7 +1132,14 @@ export function updateAgents(
         if (a.x > a.spanR - 8) a.dir = -1;
         else if (a.x < a.spanL + 8) a.dir = 1;
       }
-      if (a.timer <= 0) endAct(a);
+      if (a.timer <= 0) {
+        // that was fun! (Adventure: they leave gems behind)
+        if (!isGuest(a) && leaveGems(a.roomId) > 0) {
+          dropGem(a.roomId, a.x, a.y - 60);
+          if (audible(a)) sfx.gemDrop();
+        }
+        endAct(a);
+      }
     } else if (a.mode === 'wait') {
       const key = shaftOf(a.roomId);
       const car = key ? carState(key) : null;
@@ -1442,6 +1488,9 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
       drawPet(c, { ...g, owner: -1, cat: false, moving, scale: 1.35, pose: moving || g.mode === 'slide' ? 'stand' : 'sit' }, now);
     }
     if (g.bubble && now < g.bubble.until) drawBubble(c, g.bubble.text, Math.round(g.x), g.y - (g.guest === 'dog' ? 54 : 104));
+  }
+  for (const a of agents) {
+    if (a.bubble && now < a.bubble.until) drawBubble(c, a.bubble.text, Math.round(a.x), a.y - 104);
   }
 }
 

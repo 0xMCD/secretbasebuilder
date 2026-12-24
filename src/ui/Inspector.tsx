@@ -1,3 +1,4 @@
+import { canAfford, isCopy, isLastVault, paysPerVisit, priceOf } from '../core/economy';
 import { KINDS, THEMES, getDef } from '../core/catalog';
 import { canPlace } from '../core/grid';
 import { removeModule, resizePlacement, select, setPlacementTheme } from '../core/actions';
@@ -15,7 +16,8 @@ import { sizeLabel } from './format';
  * size (same kind, same spot), or delete it. Moving is direct: drag the module.
  */
 export function Inspector() {
-  const { selectedId, placements, treasures } = useGameState();
+  const state = useGameState();
+  const { selectedId, placements, treasures, mode } = state;
   const [noRoute, setNoRoute] = useState<string | null>(null);
   const placement = placements.find((p) => p.id === selectedId);
   if (!placement) return null;
@@ -23,6 +25,10 @@ export function Inspector() {
   const def = getDef(placement.defId);
   const kind = KINDS.find((k) => k.id === def?.kind);
   if (!def || !kind) return null;
+
+  const price = mode === 'adventure' ? priceOf(def.id) : 0;
+  const pays = mode === 'adventure' ? paysPerVisit(placements, placement) : 0;
+  const keep = isLastVault(state, placement.id);
 
   return (
     <div className="inspector">
@@ -60,19 +66,28 @@ export function Inspector() {
               const fits =
                 id === placement.defId ||
                 canPlace(placements, target, placement.x, placement.y, placement.id);
+              const extra = mode === 'adventure' ? priceOf(id) - price : 0;
+              const enough = canAfford(state, id, placement.defId);
               return (
                 <button
                   key={id}
                   className={id === placement.defId ? 'size-chip active' : 'size-chip'}
-                  disabled={!fits}
-                  title={fits ? `Make it ${s.w}×${s.h} cells` : "Doesn't fit here"}
+                  disabled={!fits || !enough}
+                  title={!enough ? `Save up ${extra} gems first` : fits ? `Make it ${s.w}×${s.h} cells` : "Doesn't fit here"}
                   onClick={() => resizePlacement(placement.id, id)}
                 >
                   {sizeLabel(s.w, s.h)}
+                  {extra > 0 && fits && <small>💎{extra}</small>}
                 </button>
               );
             })}
           </div>
+        </div>
+      )}
+      {pays > 0 && (
+        <div className="inspector-row inspector-pays">
+          💎 Every visit leaves {pays === 0.5 ? 'half a gem' : pays === 1 ? '1 gem' : `${pays % 1 ? `${Math.floor(pays) || ''}½` : pays} gems`}
+          {isCopy(placements, placement) && ' (a second one earns half)'}
         </div>
       )}
       {def.kind === 'museum' && (
@@ -109,9 +124,9 @@ export function Inspector() {
         </div>
       )}
       <div className="inspector-actions">
-        <span className="inspector-tip">Drag the room to move it</span>
-        <button className="btn danger" onClick={() => removeModule(placement.id)}>
-          🗑 Remove
+        <span className="inspector-tip">{keep ? 'Your gems live here, so it stays!' : 'Drag the room to move it'}</span>
+        <button className="btn danger" disabled={keep} onClick={() => removeModule(placement.id)}>
+          🗑 Remove{price > 0 && !keep && ` +💎${price}`}
         </button>
       </div>
     </div>

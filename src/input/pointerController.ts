@@ -3,6 +3,7 @@
  *   drag empty space → pan · drag a placed module → move it · tap → select
  *   tap with a catalog card ARMED → place it there (tap-tap placement)
  *   tap a visitor, delivery or falling star → render/events.ts
+ *   tap a room with gems in it → collect them (input/gems.ts)
  *   tap a lump in the dirt → dig (input/digging.ts)
  *   wheel / trackpad swipe → pan (zoom mode: wheel zooms, double-tap a room
  *   glides in) · two-finger pinch / trackpad pinch → zoom, always
@@ -22,6 +23,7 @@ import {
 import { afterPlace } from './autoConnect';
 import { getZoomMode } from './zoomMode';
 import { digAt } from './digging';
+import { takeLumpAt, takePileAt } from './gems';
 import { tapEvent } from '../render/events';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
@@ -196,6 +198,8 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
         reject(a.defId, a.theme, cell[0], cell[1]); // stays armed: try another spot
         sfx.invalid();
       }
+    } else if (!movedPastSlop && takePileAt(...screenToCell(getCamera(), downX, downY))) {
+      // gems first; the next tap opens the room's panel
     } else if (!movedPastSlop) {
       // Tap: select module under pointer, or clear selection — and if the
       // module has a tap reaction (rocket test-fire, disco party, feeding
@@ -210,7 +214,9 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
         // open ground: maybe there's treasure under that finger
         const cam = getCamera();
         const p = pos(e);
-        digAt(cam.offsetX + p.x / cam.zoom, cam.offsetY + p.y / cam.zoom, FINGER / cam.zoom);
+        const wx = cam.offsetX + p.x / cam.zoom;
+        const wy = cam.offsetY + p.y / cam.zoom;
+        if (!takeLumpAt(wx, wy, FINGER / cam.zoom)) digAt(wx, wy, FINGER / cam.zoom);
       }
       if (placement) {
         if (isDouble) {

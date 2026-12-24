@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isAvailable, startingRooms } from './adventure';
-import { confirmEnvironmentPick, placeModule, startNew } from './actions';
+import { collectLumps, confirmEnvironmentPick, placeModule, startNew } from './actions';
 import { KINDS } from './catalog';
 import { canPlace, GROUND_ROW } from './grid';
 import { getDef } from './catalog';
@@ -31,6 +31,8 @@ describe('what you can build', () => {
     startNew('adventure');
     confirmEnvironmentPick('suburban');
     expect(placeModule('arcade_3x1', 'tech', 10, GROUND_ROW)).toBeNull();
+    expect(placeModule('bedroom_2x1', 'tech', 10, GROUND_ROW)).toBeNull(); // no gems yet
+    expect(collectLumps([0, 1, 2, 3])).toBe(8);
     expect(placeModule('bedroom_2x1', 'tech', 10, GROUND_ROW)).not.toBeNull();
   });
 

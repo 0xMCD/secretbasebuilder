@@ -422,11 +422,17 @@ tested); residents only report "picked up" and "delivered" to it.
   placing, inspector wishes). No challenge cards or place switcher there. Save
   format v5 adds `mode`. Labelled a sneak peek until gems arrive (drop the
   `note` in `ui/modes.ts`).
-- [ ] **P6.2 Rooms that earn** — purse and prices; residents leave gems in a
-  room after enjoying it (better rooms pay more, second copies half); piles you
-  can tap; loose lumps in the dirt to start with; cards that fill like a jar;
-  full refund on remove/undo.
-  *Done when: you can earn, buy, undo and remove, and the gems always add up.*
+- [x] **P6.2 Rooms that earn** — the purse is never stored: it's everything
+  ever earned minus what's built (`core/economy.ts`), so remove, shrink and undo
+  always refund in full (tested over 3,000 random steps). Prices and pay are per
+  cell in `content/adventure.json`; copies pay half; decorations and connectors
+  are free. Finishing a visit leaves gems on the room's floor (`render/gems.ts`);
+  a tap collects them (`input/gems.ts`). 10 loose lumps start you off, 5 of them
+  by the elevator. Cards fill up as you save, then glow. The last vault stays.
+  A new room is tried out right away: first gem in about 15 s (24 at worst;
+  was up to 2 min). Building no longer interrupts visits elsewhere.
+  Measured in the running code: 3 gems a minute with one room, 12 with four, 17
+  with six, 25 with eleven big ones (if every pile is collected).
 - [ ] **P6.3 Delivery & mines** — residents carry piles to the nearest vault
   over the real routes and elevator, visibly; first mine on a sparkly seam (Gem
   Mine gets a small size); unreachable piles say so; wheelbarrow.

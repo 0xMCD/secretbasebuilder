@@ -134,11 +134,18 @@ export interface GameState {
   dogs: string[];
   /** Gift kinds the delivery drone has brought (persisted, never revoked). */
   gifts: string[];
+  /** Adventure: every gem ever collected (the purse is this minus what's
+   * built: core/economy.ts). */
+  earned: number;
+  /** Adventure: gems waiting in rooms to be collected, by placement id. */
+  piles: Record<string, number>;
+  /** Adventure: loose lumps already picked up (core/economy lumps). */
+  lumps: number[];
 }
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
 export interface SaveFile {
-  version: 5;
+  version: 6;
   mode: Mode;
   baseName: string;
   environmentId: EnvironmentId;
@@ -148,4 +155,7 @@ export interface SaveFile {
   digSeed: number;
   dogs: string[];
   gifts: string[];
+  earned: number;
+  piles: Record<string, number>;
+  lumps: number[];
 }

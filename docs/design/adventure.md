@@ -35,7 +35,8 @@ rooms.
 *In the pacing model, for a typical player. The missions share is an assumption.
 
 **Rooms**
-- Every resident visit pays. Deeper-depth rooms pay more (1, 4, 12, 30 gems),
+- Every resident visit pays, and both price and pay go by size: a 3-cell room
+  costs and earns three times a 1-cell one. Deeper-depth rooms pay more (1, 4, 12, 30 gems),
   and each room can be upgraded twice (2 stars pays double, 3 stars triple).
 - Residents like better rooms more, and like variety: a second copy of the same
   room pays half. Building *different* things is always the smart move.

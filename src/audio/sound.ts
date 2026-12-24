@@ -187,6 +187,16 @@ export const sfx = {
     [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.11, delay: 0.08 + i * 0.07 }));
     tone(2093, 0.6, { type: 'sine', vol: 0.05, delay: 0.38 });
   },
+  /** Gems into the purse: a quick run of chimes, longer for a big pile. */
+  gems(n: number): void {
+    const run = [1047, 1319, 1568, 2093, 2637].slice(0, Math.min(5, 1 + Math.ceil(n / 3)));
+    run.forEach((f, i) => tone(f, 0.16, { type: 'triangle', vol: 0.09, delay: i * 0.055 }));
+  },
+  /** A resident leaves a gem behind. */
+  gemDrop(): void {
+    if (!throttle('gemdrop', 400)) return;
+    tone(1760, 0.09, { type: 'sine', vol: 0.035, glide: 1.25 });
+  },
   /** Ding-dong: someone's at the hatch. */
   doorbell(): void {
     tone(660, 0.7, { type: 'sine', vol: 0.14 });

@@ -12,6 +12,7 @@ import { fitWholeBase } from '../render/renderer';
 import { downloadSnapshot } from '../render/snapshot';
 import { ChallengesButton } from './Challenges';
 import { BookButton } from './Book';
+import { Purse } from './Purse';
 import { useGameState, useMuted } from './hooks';
 import { MODES } from './modes';
 import { setMuted, unlockAudio } from '../audio/sound';
@@ -59,7 +60,7 @@ export function TopBar({ onOpen }: { onOpen: (save: SaveFile) => void }) {
 
   const onShare = async () => {
     // Progress is earned, not shared — strip it from the code. Links always open in Creative.
-    const url = shareUrl(await encodeShare({ ...serialize(getState()), mode: 'creative', completedChallenges: [], treasures: [], dogs: [], gifts: [] }));
+    const url = shareUrl(await encodeShare({ ...serialize(getState()), mode: 'creative', completedChallenges: [], treasures: [], dogs: [], gifts: [], earned: 0, piles: {}, lumps: [] }));
     setShareLink(url);
     try {
       await navigator.clipboard.writeText(url);
@@ -95,9 +96,7 @@ export function TopBar({ onOpen }: { onOpen: (save: SaveFile) => void }) {
         aria-label="Base name"
       />
       {state.mode === 'adventure' ? (
-        <span className="mode-chip">
-          {MODES.adventure.icon} {MODES.adventure.name}
-        </span>
+        <Purse />
       ) : (
         <select
           className="env-select"

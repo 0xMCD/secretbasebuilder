@@ -85,14 +85,14 @@ describe('the collection', () => {
     confirmEnvironmentPick('beach');
     collectTreasures(['geode', 'old-coin']);
     const { save } = deserialize(JSON.stringify(serialize(getState())));
-    expect(save).toMatchObject({ version: 5, treasures: ['geode', 'old-coin'], digSeed: getState().digSeed });
+    expect(save).toMatchObject({ version: 6, treasures: ['geode', 'old-coin'], digSeed: getState().digSeed });
 
     const v2 = JSON.stringify({
       version: 2, baseName: 'Old', environmentId: 'cabin', completedChallenges: ['spy-starter'],
       placements: [{ id: 'p1', defId: 'bedroom_2x1', theme: 'cozy', x: 26, y: 6 }],
     });
     const a = deserialize(v2).save;
-    expect(a).toMatchObject({ version: 5, treasures: [], completedChallenges: ['spy-starter'] });
+    expect(a).toMatchObject({ version: 6, treasures: [], completedChallenges: ['spy-starter'] });
     expect(a.digSeed).toBeGreaterThan(0);
     expect(deserialize(v2).save.digSeed).toBe(a.digSeed);
   });
@@ -109,7 +109,7 @@ describe('the collection', () => {
   it("opening a friend's base keeps your own finds and badges", () => {
     loadBase({ baseName: 'Mine', environmentId: 'cabin', placements: [], completedChallenges: ['spy-starter'], treasures: ['geode'], digSeed: 42, dogs: ['biscuit'] });
     openSharedBase({
-      version: 5, mode: 'creative', baseName: 'Theirs', environmentId: 'beach', placements: [], completedChallenges: [], treasures: [], digSeed: 9, dogs: [], gifts: ['goldduck'],
+      version: 6, mode: 'creative', baseName: 'Theirs', environmentId: 'beach', placements: [], completedChallenges: [], treasures: [], digSeed: 9, dogs: [], gifts: ['goldduck'], earned: 0, piles: {}, lumps: [],
     });
     expect(getState()).toMatchObject({ baseName: 'Theirs', treasures: ['geode'], completedChallenges: ['spy-starter'], digSeed: 42, dogs: ['biscuit'], gifts: [] });
   });

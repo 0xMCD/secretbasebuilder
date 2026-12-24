@@ -958,16 +958,98 @@ canvas.world {
   padding: 0 20px;
 }
 
-.mode-chip {
-  background: #3a2f14;
-  border: 1px solid #ffd166;
+.purse {
+  background: #12303d;
+  border: 1px solid #4fdcf5;
   border-radius: 8px;
-  color: #ffe2a0;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 9px 14px;
+  color: #d9fbff;
+  font-size: 18px;
+  min-width: 84px;
+  padding: 6px 14px;
   text-align: center;
   white-space: nowrap;
+}
+
+.purse-in {
+  display: inline-block;
+}
+
+.purse-in.hop {
+  animation: hop 0.35s ease-out 0.5s; /* as the flying gems arrive */
+}
+
+@keyframes hop {
+  40% {
+    transform: scale(1.25) translateY(-2px);
+  }
+}
+
+/* Adventure cards fill up like a jar as you save, then glow when it's enough. */
+.card.saving {
+  background: linear-gradient(to top, #17485a var(--full), #1a2330 var(--full));
+}
+
+.card.saving .card-thumb {
+  opacity: 0.6;
+}
+
+.card.ready {
+  background: #1a3a48;
+  border-color: #4fdcf5;
+  box-shadow: 0 0 10px rgba(79, 220, 245, 0.3);
+}
+
+.card.nudge {
+  animation: nudge 0.3s ease-in-out;
+}
+
+@keyframes nudge {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+.price {
+  color: #9af0ff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.price.free {
+  color: #93a5b8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.card-short {
+  color: #9af0ff;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.recent-tile.saving {
+  opacity: 0.45;
+}
+
+.size-chip small {
+  color: #9af0ff;
+  display: block;
+  font-size: 10.5px;
+}
+
+.inspector-actions .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.inspector-pays {
+  color: #c9f6ff;
+  display: block;
+  font-size: 13px;
 }
 
 .more-rooms {
@@ -992,9 +1074,9 @@ canvas.world {
     height: 84px;
   }
 
-  .mode-chip {
-    flex: 1 1 0;
-    min-width: 0;
+  .purse {
+    flex: 0 0 auto;
+    padding: 9px 14px;
   }
 
   .wordmark {
@@ -1671,7 +1753,16 @@ canvas.world {
   .canvas-wrap:has(.news-chip) .hint {
     display: none;
   }
+  /* a first hint takes the auto-dig switch's place: below, it would cover the base */
+  .canvas-wrap:has(.hint) .canvas-toggle {
+    display: none;
+  }
   .hint {
-    top: 66px; /* below the auto-dig switch */
+    top: 10px;
+    left: 10px;
+    right: 66px;
+    transform: none;
+    animation: none;
+    padding: 8px 14px;
   }
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { isAvailable } from '../core/adventure';
+import { canAfford, gems, priceOf } from '../core/economy';
 import { CATEGORIES, KINDS, THEMES, getDef } from '../core/catalog';
 import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
 import { getThumbnailURL } from '../render/sprites';
+import { sfx } from '../audio/sound';
 import { sizeLabel } from './format';
 import { useArmed, useGameState, useRecent } from './hooks';
 
@@ -41,7 +43,24 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
   // Style per kind. Cards start on varied styles so the mix shows off.
   const [styleChoice, setStyleChoice] = useState<Record<string, string>>({});
   const armed = useArmed();
-  const { gifts, mode } = useGameState();
+  const state = useGameState();
+  const { gifts, mode } = state;
+  const have = mode === 'adventure' ? gems(state) : Infinity;
+  // tapped something too expensive: say how much more to save
+  const [short, setShort] = useState<{ defId: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!short) return;
+    const timer = setTimeout(() => setShort(null), 2200);
+    return () => clearTimeout(timer);
+  }, [short]);
+  const pick = (defId: string, theme: string, e: React.PointerEvent) => {
+    if (canAfford(state, defId) && canvasRef.current) beginCatalogDrag(defId, theme, e.nativeEvent, canvasRef.current);
+  };
+  const tapped = (defId: string) => {
+    if (canAfford(state, defId)) return;
+    sfx.invalid();
+    setShort((s) => ({ defId, n: (s?.n ?? 0) + 1 }));
+  };
   const canBuild = useMemo(() => new Set(KINDS.filter((k) => isAvailable(k.id, { mode, gifts })).map((k) => k.id)), [mode, gifts]);
   const categories = CATEGORIES.filter((c) => KINDS.some((k) => k.category === c.id && canBuild.has(k.id)));
 
@@ -121,11 +140,10 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
             return (
               <button
                 key={`${r.defId}/${r.theme}`}
-                className={isArmed ? 'recent-tile armed' : 'recent-tile'}
+                className={`recent-tile${isArmed ? ' armed' : ''}${canAfford(state, r.defId) ? '' : ' saving'}`}
                 title={`${def.name} — tap, then tap a spot (or drag it in)`}
-                onPointerDown={(e) => {
-                  if (canvasRef.current) beginCatalogDrag(r.defId, r.theme, e.nativeEvent, canvasRef.current);
-                }}
+                onPointerDown={(e) => pick(r.defId, r.theme, e)}
+                onClick={() => tapped(r.defId)}
               >
                 <img src={getThumbnailURL(def, r.theme)} alt={def.name} draggable={false} />
               </button>
@@ -145,7 +163,10 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
               defId={sizeChoice[kind.id] ?? `${kind.id}_${kind.sizes[0].w}x${kind.sizes[0].h}`}
               onChooseStyle={(themeId) => setStyleChoice((s) => ({ ...s, [kind.id]: themeId }))}
               onChooseSize={(defId) => setSizeChoice((s) => ({ ...s, [kind.id]: defId }))}
-              canvasRef={canvasRef}
+              have={have}
+              shortOf={short?.defId}
+              onPick={pick}
+              onTap={tapped}
               armedDefId={armed?.defId}
               armedTheme={armed?.theme}
             />
@@ -164,7 +185,10 @@ function KindCard({
   defId,
   onChooseStyle,
   onChooseSize,
-  canvasRef,
+  have,
+  shortOf,
+  onPick,
+  onTap,
   armedDefId,
   armedTheme,
 }: {
@@ -175,30 +199,46 @@ function KindCard({
   defId: string;
   onChooseStyle: (themeId: string) => void;
   onChooseSize: (defId: string) => void;
-  canvasRef: RefObject<HTMLCanvasElement>;
+  /** Gems to spend (Infinity in Creative: nothing has a price). */
+  have: number;
+  /** The card just tapped without enough gems. */
+  shortOf?: string;
+  onPick: (defId: string, theme: string, e: React.PointerEvent) => void;
+  onTap: (defId: string) => void;
 }) {
   const theme = THEMES.find((t) => t.id === themeId) ?? THEMES[0];
   const def = getDef(defId)!;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
   const decorClass = kind.layer === 'decor' ? ' card-decor' : '';
   const armedClass = armedDefId === def.id && armedTheme === theme.id ? ' armed' : '';
+  const price = have === Infinity ? 0 : priceOf(def.id);
+  const missing = Math.max(0, price - have);
+  const priceClass = price === 0 ? '' : missing > 0 ? ' saving' : ' ready';
+  const nudge = missing > 0 && shortOf === def.id;
   return (
     <div
-      className={`card rarity-${kind.rarity}${decorClass}${armedClass}`}
-      title={`${kind.blurb} — tap me, then tap a spot (or drag me in)!`}
+      className={`card rarity-${kind.rarity}${decorClass}${armedClass}${priceClass}${nudge ? ' nudge' : ''}`}
+      style={{ ['--full' as string]: price > 0 ? `${Math.round(Math.min(1, have / price) * 100)}%` : undefined }}
+      title={missing > 0 ? `${kind.blurb} — ${missing} more gems and it's yours!` : `${kind.blurb} — tap me, then tap a spot (or drag me in)!`}
     >
       <div
         className="card-drag-zone"
-        onPointerDown={(e) => {
-          if (canvasRef.current) beginCatalogDrag(def.id, theme.id, e.nativeEvent, canvasRef.current);
-        }}
+        onPointerDown={(e) => onPick(def.id, theme.id, e)}
+        onClick={() => onTap(def.id)}
       >
         <LazyThumb defId={def.id} themeId={theme.id} />
         <div className="card-info">
           <div className="card-name">{kind.name}</div>
           <div className="card-meta">
-            <span className={`rarity ${kind.rarity}`}>{RARITY_LABEL[kind.rarity]}</span>
+            {have === Infinity ? (
+              <span className={`rarity ${kind.rarity}`}>{RARITY_LABEL[kind.rarity]}</span>
+            ) : price > 0 ? (
+              <span className="price">💎 {price}</span>
+            ) : (
+              <span className="price free">Free</span>
+            )}
           </div>
+          {nudge && <div className="card-short">Save up {missing} more!</div>}
           {armedClass && <div className="card-armed-tag">👆 Tap a spot!</div>}
         </div>
       </div>

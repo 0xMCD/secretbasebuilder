@@ -171,6 +171,12 @@ for (const id of adventure.starterRooms ?? []) {
   if (!kind) err(`adventure.json: unknown starter room "${id}"`);
   else if (kind.layer === 'decor' || kind.tags?.includes('connector')) err(`adventure.json: "${id}" isn't a room (decorations and connectors are always available)`);
 }
+for (const [id, r] of Object.entries(adventure.rooms ?? {})) {
+  if (!kindById.has(id)) err(`adventure.json rooms: unknown kind "${id}"`);
+  if (!(Number.isInteger(r.price) && r.price > 0)) err(`adventure.json rooms "${id}": price must be a whole number above 0`);
+  if (!(Number.isInteger(r.pays) && r.pays >= 0)) err(`adventure.json rooms "${id}": pays must be a whole number`);
+}
+for (const id of adventure.starterRooms ?? []) if (!adventure.rooms?.[id]) err(`adventure.json: starter room "${id}" has no price`);
 for (const p of adventure.start ?? []) {
   const [, id, w, h] = /^(.+)_(\d)x(\d)$/.exec(p.defId) ?? [];
   if (!kindById.get(id)?.sizes.some((s) => s.w === +w && s.h === +h)) err(`adventure.json start: unknown "${p.defId}"`);

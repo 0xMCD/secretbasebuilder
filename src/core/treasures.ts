@@ -39,7 +39,7 @@ export interface Burial {
 }
 
 /** Deterministic [0,1) stream. */
-function stream(seed: number): () => number {
+export function stream(seed: number): () => number {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
