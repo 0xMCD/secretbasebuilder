@@ -1,34 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
-import { openSharedBase, removeModule } from '../core/actions';
+import { useEffect, useRef } from 'react';
+import { removeModule } from '../core/actions';
+import { startingRooms } from '../core/adventure';
 import { getState } from '../core/store';
-import type { SaveFile } from '../core/types';
 import { redo, undo } from '../core/undo';
 import { attachPointerController } from '../input/pointerController';
 import { fitWholeBase, initRenderer, zoomBy } from '../render/renderer';
 import { arm } from '../input/armed';
 import { startDigWatch } from '../input/digging';
 import { getDef } from '../core/catalog';
-import { deserialize, loadAutosave, startAutosave } from '../persistence/save';
+import { deserialize } from '../persistence/save';
+import { loadLastBase, startAutosave } from '../persistence/slots';
 import { decodeShare, shareCodeFromHash } from '../persistence/share';
 import { useArmed, useGameState } from './hooks';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
-import { EnvironmentPicker } from './EnvironmentPicker';
+import { StartScreen } from './StartScreen';
+import { OpenBaseDialog, useOpenBase } from './OpenBase';
 import { Inspector } from './Inspector';
 import { DigToast } from './DigToast';
 import { EventCenter } from './Events';
 import { AutoDigToggle, ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
-loadAutosave();
+loadLastBase();
 
 export function App() {
   const state = useGameState();
   const armed = useArmed();
   const armedDef = armed ? getDef(armed.defId) : undefined;
+  const startingCount = state.mode === 'adventure' ? startingRooms().length : 0;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // A base arriving via share link, awaiting the player's OK to replace theirs.
-  const [pendingShare, setPendingShare] = useState<SaveFile | null>(null);
+  // A base arriving by link or file; may wait for the player's OK.
+  const opening = useOpenBase(() => getState().mode);
 
   useEffect(() => {
     const code = shareCodeFromHash(location.hash);
@@ -36,16 +39,12 @@ export function App() {
     history.replaceState(null, '', location.pathname + location.search);
     void decodeShare(code)
       .then((json) => {
-        const { save } = deserialize(json);
-        if (getState().placements.length > 0) {
-          setPendingShare(save); // don't silently clobber their base
-        } else {
-          openSharedBase(save);
-        }
+        opening.request({ save: deserialize(json).save, shared: true });
       })
       .catch(() => {
         // Mangled link — ignore and start normally.
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -83,7 +82,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar />
+      <TopBar onOpen={(save) => opening.request({ save, shared: false })} />
       <div className="main">
         <div className="canvas-wrap">
           <canvas ref={canvasRef} className="world" />
@@ -97,7 +96,7 @@ export function App() {
               </button>
             </div>
           ) : (
-            state.placements.length === 0 &&
+            state.placements.length <= startingCount &&
             !state.needsEnvironmentPick && (
               <div className="hint">Tap a room card, then tap the glowing spot — or drag it in!</div>
             )
@@ -116,37 +115,14 @@ export function App() {
             </button>
           </div>
           <Inspector />
-          <DigToast />
-          <EventCenter />
+          <DigToast key={`dig-${state.mode}`} />
+          <EventCenter key={state.mode} />
         </div>
-        <Sidebar canvasRef={canvasRef} />
+        <Sidebar key={state.mode} canvasRef={canvasRef} />
       </div>
-      {state.needsEnvironmentPick && !pendingShare && <EnvironmentPicker />}
-      {pendingShare && (
-        <div className="confirm-backdrop">
-          <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="confirm-title">Open shared base?</div>
-            <p className="confirm-text">
-              Someone sent you “{pendingShare.baseName}” ({pendingShare.placements.length} rooms).
-              Opening it replaces your current base — use 📁 Base → Save file first if you want to keep
-              yours.
-            </p>
-            <div className="confirm-actions">
-              <button className="btn" onClick={() => setPendingShare(null)}>
-                Keep mine
-              </button>
-              <button
-                className="btn active"
-                onClick={() => {
-                  openSharedBase(pendingShare);
-                  setPendingShare(null);
-                }}
-              >
-                Open it
-              </button>
-            </div>
-          </div>
-        </div>
+      {state.needsEnvironmentPick && !opening.ask && <StartScreen />}
+      {opening.ask && (
+        <OpenBaseDialog ask={opening.ask} onOpen={() => opening.open(opening.ask!)} onCancel={opening.cancel} />
       )}
     </div>
   );

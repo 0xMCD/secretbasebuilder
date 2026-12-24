@@ -130,8 +130,14 @@ export interface Report {
 const COMFY = ['bedroom', 'living', 'chill', 'bathroom', 'library', 'closet'];
 const FOOD = ['kitchen', 'buffet', 'dining'];
 
-/** Writes the card. `seen` = placement ids actually inspected. */
-export function writeReport(placements: Placement[], seen: string[], rand: () => number): Report {
+/** Writes the card. `seen` = placement ids actually inspected; it only wishes
+ * for `buildable` rooms. */
+export function writeReport(
+  placements: Placement[],
+  seen: string[],
+  rand: () => number,
+  buildable: (kind: KindId) => boolean = () => true,
+): Report {
   const places = placements.filter(isPlace);
   const has = (kind: string) => placements.some((p) => kindOf(p) === kind);
   const count = (test: (p: Placement) => boolean) => places.filter(test).length;
@@ -150,7 +156,7 @@ export function writeReport(placements: Placement[], seen: string[], rand: () =>
   const { grade, title } = [...visitorsJson.grades].sort((a, b) => b.min - a.min).find((g) => total >= g.min)!;
   const comments = visitorsJson.comments as Record<string, string>;
   const kindsSeen = [...new Set(seen.map((id) => placements.find((p) => p.id === id)).filter((p) => !!p).map(kindOf))];
-  const wishes = visitorsJson.wishes.filter((w) => !has(w.kind));
+  const wishes = visitorsJson.wishes.filter((w) => !has(w.kind) && buildable(w.kind));
   return {
     grade,
     title,

@@ -2,14 +2,15 @@
  * All mutations to game state go through these functions. Undoable actions
  * call recordUndo() first; persistence auto-saves by subscribing to the store.
  */
-import type { DefId, EnvironmentId, Placement, SaveFile, ThemeId } from './types';
+import type { DefId, EnvironmentId, Mode, Placement, SaveFile, ThemeId } from './types';
 import { getDef, getEnvironment, getTheme } from './catalog';
 import { canPlace } from './grid';
-import { getState, resetState, setState } from './store';
+import { getState, initialState, resetState, setState } from './store';
 import { recordUndo, resetUndo } from './undo';
 import { planConnection } from './routes';
 import { getTreasure, newDigSeed } from './treasures';
 import { getDog, isGift } from './visitors';
+import { isAvailable, startingRooms } from './adventure';
 
 let uidCounter = 0;
 function uid(): string {
@@ -24,7 +25,7 @@ export function placeModule(
   y: number,
 ): Placement | null {
   const def = getDef(defId);
-  if (!def || !getTheme(theme)) return null;
+  if (!def || !getTheme(theme) || !isAvailable(def.kind, getState())) return null;
   const { placements } = getState();
   if (!canPlace(placements, def, x, y)) return null;
   recordUndo();
@@ -116,11 +117,24 @@ export function clearBase(): void {
 
 /**
  * Wipes everything and returns to the start screen (NOT undoable — the UI
- * must confirm first). Caller should also clear the autosave.
+ * must confirm first). persistence/slots deleteBase also clears its save.
  */
 export function startOver(): void {
   resetUndo();
   resetState();
+}
+
+/** Start screen, straight to picking a place for a new base in this mode. */
+export function startNew(mode: Mode): void {
+  resetUndo();
+  const fresh = initialState();
+  const baseName = mode === 'adventure' ? 'My Adventure' : fresh.baseName;
+  resetState({ ...fresh, mode, baseName, needsModePick: false });
+}
+
+/** Start screen: back to choosing a mode. */
+export function backToModes(): void {
+  setState({ needsModePick: true });
 }
 
 export function setEnvironment(environmentId: EnvironmentId): void {
@@ -130,10 +144,17 @@ export function setEnvironment(environmentId: EnvironmentId): void {
   setState({ environmentId });
 }
 
-/** Confirms the start-screen environment pick (not undoable). */
+/** Confirms the start-screen environment pick: the base begins (not undoable). */
 export function confirmEnvironmentPick(environmentId: EnvironmentId): void {
   if (!getEnvironment(environmentId)) return;
-  setState({ environmentId, needsEnvironmentPick: false, digSeed: getState().digSeed || newDigSeed() });
+  const { mode, placements, digSeed } = getState();
+  setState({
+    environmentId,
+    needsEnvironmentPick: false,
+    needsModePick: false,
+    digSeed: digSeed || newDigSeed(),
+    placements: mode === 'adventure' ? startingRooms() : placements,
+  });
 }
 
 export function setBaseName(baseName: string): void {
@@ -161,15 +182,17 @@ type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' |
 
 /** Replaces base content wholesale (import / load). Clears undo history. */
 export function loadBase(
-  base: Pick<SaveFile, 'baseName' | 'environmentId' | 'placements'> & Partial<Progress>,
+  base: Pick<SaveFile, 'baseName' | 'environmentId' | 'placements'> & Partial<Progress & { mode: Mode }>,
 ): void {
   resetUndo();
   setState({
+    mode: base.mode ?? 'creative',
     baseName: base.baseName,
     environmentId: base.environmentId,
     placements: base.placements,
     selectedId: null,
     needsEnvironmentPick: false,
+    needsModePick: false,
     completedChallenges: base.completedChallenges ?? [],
     treasures: base.treasures ?? [],
     digSeed: base.digSeed || newDigSeed(),
@@ -178,7 +201,7 @@ export function loadBase(
   });
 }
 
-/** Opens a friend's shared base, keeping the player's own progress. */
+/** Opens a friend's shared base in Creative, keeping the player's own progress. */
 export function openSharedBase({ baseName, environmentId, placements }: SaveFile): void {
   const { completedChallenges, treasures, digSeed, dogs, gifts } = getState();
   loadBase({ baseName, environmentId, placements, completedChallenges, treasures, digSeed, dogs, gifts });

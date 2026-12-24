@@ -1,0 +1,5 @@
+{
+  "$comment": "Adventure mode (docs/design/adventure.md). starterRooms: the room kinds you have from the start; hallways, ladders, elevators and other connectors are always available, and so are decorations. start: what a brand-new base already has, placed by grid cell (the main elevator is in column 25). After editing run: npm run validate:content",
+  "starterRooms": ["bedroom", "kitchen", "bathroom", "living", "gameroom", "storage", "vault"],
+  "start": [{ "defId": "vault_2x1", "theme": "tech", "x": 26, "y": 6 }]
+}

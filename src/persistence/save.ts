@@ -1,5 +1,5 @@
 /**
- * Save format v4 + localStorage autosave + export/import.
+ * Save format v5 + file export. (Autosave and the two slots: slots.ts.)
  * Contract: docs/ARCHITECTURE.md → "Save format". Fields a save doesn't have
  * (or has wrong) get defaults; older versions aren't otherwise migrated. An
  * unreadable save is rejected, never a crash.
@@ -7,16 +7,14 @@
 import type { GameState, Placement, SaveFile } from '../core/types';
 import { getDef, getEnvironment, getTheme, DEFAULT_ENVIRONMENT } from '../core/catalog';
 import { CHALLENGES } from '../core/challenges';
-import { getState, subscribe } from '../core/store';
-import { loadBase } from '../core/actions';
+import { getState } from '../core/store';
 import { getTreasure, seedFrom } from '../core/treasures';
 import { getDog, isGift } from '../core/visitors';
 
-export const STORAGE_KEY = 'secret-base-builder:save:v1';
-
 export function serialize(state: GameState): SaveFile {
   return {
-    version: 4,
+    version: 5,
+    mode: state.mode,
     baseName: state.baseName,
     environmentId: state.environmentId,
     placements: state.placements.map(({ id, defId, theme, x, y }) => ({
@@ -45,7 +43,7 @@ export function deserialize(json: string): DeserializeResult {
   const raw: unknown = JSON.parse(json);
   if (typeof raw !== 'object' || raw === null) throw new Error('Save file is not an object');
   const file = raw as Omit<Partial<SaveFile>, 'version'> & { version?: number };
-  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 4) {
+  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 5) {
     throw new Error(`Unsupported save version: ${String(file.version)}`);
   }
 
@@ -81,7 +79,8 @@ export function deserialize(json: string): DeserializeResult {
 
   return {
     save: {
-      version: 4,
+      version: 5,
+      mode: file.mode === 'adventure' ? 'adventure' : 'creative',
       baseName: typeof file.baseName === 'string' && file.baseName ? file.baseName : 'My Secret Base',
       environmentId,
       placements,
@@ -99,54 +98,6 @@ export function deserialize(json: string): DeserializeResult {
   };
 }
 
-// --- localStorage autosave ---
-
-const AUTOSAVE_DEBOUNCE_MS = 400;
-let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-
-/** Starts debounced autosave; returns an unsubscribe/cleanup function. */
-export function startAutosave(storage: Pick<Storage, 'setItem'> = localStorage): () => void {
-  const unsubscribe = subscribe(() => {
-    clearTimeout(autosaveTimer);
-    // Nothing to save while the start screen is up — otherwise starting over
-    // would immediately re-write the autosave it just cleared.
-    if (getState().needsEnvironmentPick) return;
-    autosaveTimer = setTimeout(() => {
-      try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(serialize(getState())));
-      } catch {
-        // Storage full/unavailable — autosave is best-effort.
-      }
-    }, AUTOSAVE_DEBOUNCE_MS);
-  });
-  return () => {
-    unsubscribe();
-    clearTimeout(autosaveTimer);
-  };
-}
-
-/** Deletes the autosave (start-over flow). */
-export function clearAutosave(storage: Pick<Storage, 'removeItem'> = localStorage): void {
-  try {
-    storage.removeItem(STORAGE_KEY);
-  } catch {
-    // Storage unavailable — nothing to clear.
-  }
-}
-
-/** Loads the autosave into the store. Returns true if one existed and loaded. */
-export function loadAutosave(storage: Pick<Storage, 'getItem'> = localStorage): boolean {
-  try {
-    const json = storage.getItem(STORAGE_KEY);
-    if (!json) return false;
-    const { save } = deserialize(json);
-    loadBase(save);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // --- export / import (browser only) ---
 
 export function exportBase(): void {
@@ -158,11 +109,4 @@ export function exportBase(): void {
   a.download = `${save.baseName.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'secret-base'}.json`;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-/** Imports a save file's text. Returns skipped-placement count. Throws if unusable. */
-export function importBase(json: string): number {
-  const { save, skipped } = deserialize(json);
-  loadBase(save);
-  return skipped;
 }

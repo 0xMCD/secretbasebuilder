@@ -163,6 +163,21 @@ for (const d of visitors.dogs ?? []) {
   if (!ID.test(d.id ?? '') || !d.name || !d.note || !HEX.test(d.coat ?? '')) err(`visitors.json dog "${d.id}": needs id, name, note and a #rrggbb coat`);
 }
 
+// ---- adventure.json ----
+const adventure = read('src/content/adventure.json');
+const kindById = new Map((modules.kinds ?? []).map((k) => [k.id, k]));
+for (const id of adventure.starterRooms ?? []) {
+  const kind = kindById.get(id);
+  if (!kind) err(`adventure.json: unknown starter room "${id}"`);
+  else if (kind.layer === 'decor' || kind.tags?.includes('connector')) err(`adventure.json: "${id}" isn't a room (decorations and connectors are always available)`);
+}
+for (const p of adventure.start ?? []) {
+  const [, id, w, h] = /^(.+)_(\d)x(\d)$/.exec(p.defId) ?? [];
+  if (!kindById.get(id)?.sizes.some((s) => s.w === +w && s.h === +h)) err(`adventure.json start: unknown "${p.defId}"`);
+  if (!adventure.starterRooms?.includes(id)) err(`adventure.json start: "${id}" isn't a starter room`);
+  if (!(themes.themes ?? []).some((t) => t.id === p.theme)) err(`adventure.json start: unknown theme "${p.theme}"`);
+}
+
 // ---- art-manifest.json ----
 const artManifest = read('public/art/art-manifest.json');
 const kindIds = new Set((modules.kinds ?? []).map((k) => k.id));

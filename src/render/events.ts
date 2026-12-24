@@ -13,6 +13,7 @@
  */
 import { ART_CELL, GROUND_ROW } from '../core/grid';
 import { adoptDog, unlockGift } from '../core/actions';
+import { isAvailable } from '../core/adventure';
 import { getState } from '../core/store';
 import type { KindId, Placement } from '../core/types';
 import {
@@ -120,10 +121,11 @@ export function updateEvents(dt: number, clockSeconds: number, dayLength: number
     base = '';
     return;
   }
-  // someone else's lawn: a new place starts quiet
-  if (base !== state.environmentId) {
+  // someone else's lawn: a new place (or the other mode's base) starts quiet
+  const here = `${state.mode}/${state.environmentId}`;
+  if (base !== here) {
     if (base) resetEvents();
-    base = state.environmentId;
+    base = here;
   }
   clock += dt;
   const { placements, dogs } = state;
@@ -145,7 +147,7 @@ export function updateEvents(dt: number, clockSeconds: number, dayLength: number
   if (shower && (shower.t += dt) > SHOWER_S) shower = null;
   if (inspector?.gone) {
     if (inspector.seen.length > 0 && placements.length > 0) {
-      report = writeReport(placements, inspector.seen, Math.random);
+      report = writeReport(placements, inspector.seen, Math.random, (k) => isAvailable(k, state));
       sfx.stamp();
     }
     removeGuest(inspector);

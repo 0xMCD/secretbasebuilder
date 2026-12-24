@@ -106,7 +106,11 @@ export interface Placement {
   y: number; // grid row of top edge (y grows downward)
 }
 
+/** Two ways to play, each with its own base (persistence/slots.ts). */
+export type Mode = 'creative' | 'adventure';
+
 export interface GameState {
+  mode: Mode;
   baseName: string;
   environmentId: EnvironmentId;
   placements: Placement[];
@@ -118,6 +122,8 @@ export interface GameState {
   selectedId: string | null;
   /** True until the player has confirmed an environment on the start screen. */
   needsEnvironmentPick: boolean;
+  /** On the start screen: still choosing Creative or Adventure. */
+  needsModePick: boolean;
   /** Blueprint-challenge badges earned (challenge ids, persisted, never revoked). */
   completedChallenges: string[];
   /** Treasure ids dug up so far, oldest first (persisted, never revoked). */
@@ -132,7 +138,8 @@ export interface GameState {
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
 export interface SaveFile {
-  version: 4;
+  version: 5;
+  mode: Mode;
   baseName: string;
   environmentId: EnvironmentId;
   placements: Placement[];

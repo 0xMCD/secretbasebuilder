@@ -24,7 +24,7 @@ public/art/                Final-art drop zone (see Art pipeline)
 src/
   content/                 DATA: modules.json, themes.json, environments.json
   core/                    Pure logic, no DOM: types, grid, catalog, state, undo
-  persistence/             localStorage autosave + export/import
+  persistence/             save format, two autosave slots (one per mode), share links
   render/                  Canvas renderer, camera, sprite cache
   render/procedural/       Placeholder pixel-art generators (palette + furniture)
   input/                   Pointer handling: pan/zoom/drag-drop/move
@@ -63,10 +63,19 @@ snapshot into the undo stack (`core/undo.ts`) and trigger a debounced autosave.
 React components and the renderer both subscribe. The selection inspector
 (`ui/Inspector.tsx`) is the UI for the per-placement actions.
 
+### Two modes, two slots (`core/adventure.ts`, `persistence/slots.ts`)
+
+`GameState.mode` is `creative` or `adventure`. Each mode has one autosave slot;
+only the open base is in the store. `switchMode` writes it, then loads the other
+slot or goes to the start screen. `isAvailable(kind, state)` is the one rule for
+what the player can build now: the catalog, `placeModule` and the inspector's
+wishes all use it. Anything that keeps live, unsaved state about a base must
+reset when the mode changes (events do; React panels are keyed by mode).
+
 ### Save format (`persistence/save.ts`)
 
 ```json
-{ "version": 4, "baseName": "...", "environmentId": "suburban",
+{ "version": 5, "mode": "creative", "baseName": "...", "environmentId": "suburban",
   "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }],
   "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345,
   "dogs": ["biscuit"], "gifts": ["goldduck"] }

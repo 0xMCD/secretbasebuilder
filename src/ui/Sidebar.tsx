@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { isAvailable } from '../core/adventure';
 import { CATEGORIES, KINDS, THEMES, getDef } from '../core/catalog';
 import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
@@ -40,13 +41,16 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
   // Style per kind. Cards start on varied styles so the mix shows off.
   const [styleChoice, setStyleChoice] = useState<Record<string, string>>({});
   const armed = useArmed();
-  const recent = useRecent();
-  const { gifts } = useGameState();
+  const { gifts, mode } = useGameState();
+  const canBuild = useMemo(() => new Set(KINDS.filter((k) => isAvailable(k.id, { mode, gifts })).map((k) => k.id)), [mode, gifts]);
+  const categories = CATEGORIES.filter((c) => KINDS.some((k) => k.category === c.id && canBuild.has(k.id)));
+
+  const recent = useRecent().filter((r) => canBuild.has(getDef(r.defId)?.kind ?? ''));
 
   const kinds = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = KINDS.filter((k) => {
-      if (k.gift && !gifts.includes(k.id)) return false; // the drone hasn't brought it yet
+      if (!canBuild.has(k.id)) return false;
       if (category !== 'all' && k.category !== category) return false;
       if (!q) return true;
       return k.name.toLowerCase().includes(q) || k.tags.some((t) => t.toLowerCase().includes(q));
@@ -60,7 +64,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
     // Decor props always sort AFTER rooms — they're a different kind of thing.
     const layerRank = (k: KindDef) => (k.layer === 'decor' ? 1 : 0);
     return [...filtered].sort((a, b) => layerRank(a) - layerRank(b) || by[sort](a, b));
-  }, [search, category, sort, gifts]);
+  }, [search, category, sort, canBuild]);
 
   return (
     <div className="sidebar">
@@ -93,7 +97,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
           <span className="cat-icon">✨</span>
           <span className="cat-name">All</span>
         </button>
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <button
             key={c.id}
             className={category === c.id ? 'cat-chip active' : 'cat-chip'}
@@ -148,6 +152,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
           </div>
         ))}
         {kinds.length === 0 && <div className="empty-list">No rooms match. Try another search!</div>}
+        {mode === 'adventure' && kinds.length > 0 && <div className="more-rooms">🚧 More rooms are on their way!</div>}
       </div>
     </div>
   );

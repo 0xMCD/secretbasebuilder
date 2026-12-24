@@ -412,11 +412,16 @@ Design, rules and starting numbers: `docs/design/adventure.md`. Creative mode
 stays exactly as it is. Economy logic lives in `core/economy.ts` (DOM-free,
 tested); residents only report "picked up" and "delivered" to it.
 
-- [ ] **P6.1 Two modes** — start screen asks Creative or Adventure; each has
-  its own save slot (today's base becomes the Creative one); switch any time
-  from the Base menu. Share links open in Creative. Adventure starts with the
-  shaft, a small vault and the starter rooms.
-  *Done when: switching back and forth loses nothing and Creative is unchanged.*
+- [x] **P6.1 Two modes** — start screen asks Creative or Adventure
+  (`ui/StartScreen.tsx`); each has its own save slot (`persistence/slots.ts`,
+  tested; an older base is the Creative one); switch any time from the Base
+  menu. Share links open in Creative; files open in their own mode; either asks
+  before replacing the other base. Adventure (`core/adventure.ts`,
+  `content/adventure.json`) starts with the shaft, a vault, 7 rooms, all
+  connectors and decorations; `isAvailable` decides what can be built (catalog,
+  placing, inspector wishes). No challenge cards or place switcher there. Save
+  format v5 adds `mode`. Labelled a sneak peek until gems arrive (drop the
+  `note` in `ui/modes.ts`).
 - [ ] **P6.2 Rooms that earn** — purse and prices; residents leave gems in a
   room after enjoying it (better rooms pay more, second copies half); piles you
   can tap; loose lumps in the dirt to start with; cards that fill like a jar;

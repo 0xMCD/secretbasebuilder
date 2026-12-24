@@ -829,13 +829,12 @@ canvas.world {
   inset: 0;
   background: rgba(5, 8, 12, 0.88);
   display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 2000;
   overflow-y: auto;
 }
 
 .env-modal {
+  margin: auto; /* centered, but still scrolls to its top when it's taller than the screen */
   max-width: 720px;
   padding: 28px;
   text-align: center;
@@ -897,9 +896,107 @@ canvas.world {
   margin-top: 18px;
 }
 
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+
+.mode-adventure:hover {
+  border-color: #ffd166;
+  box-shadow: 0 4px 18px rgba(255, 209, 102, 0.18);
+}
+
+.mode-picture {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mode-name {
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.mode-card .env-blurb {
+  font-size: 14px;
+}
+
+.mode-note {
+  color: #ffd166;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.mode-continue {
+  align-self: stretch;
+  background: #2f5f46;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  margin-top: 12px;
+  overflow: hidden;
+  padding: 10px 12px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-back {
+  min-height: 44px;
+  padding: 0 20px;
+}
+
+.mode-chip {
+  background: #3a2f14;
+  border: 1px solid #ffd166;
+  border-radius: 8px;
+  color: #ffe2a0;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.more-rooms {
+  color: #93a5b8;
+  font-size: 13px;
+  padding: 14px 8px;
+  text-align: center;
+}
+
 /* ---------- phone layout: catalog becomes a bottom sheet ---------- */
 
 @media (max-width: 760px) {
+  .env-modal {
+    padding: 20px 16px;
+  }
+
+  .env-modal h1 {
+    font-size: 24px;
+  }
+
+  .mode-picture {
+    height: 84px;
+  }
+
+  .mode-chip {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .wordmark {
     display: none;
   }
@@ -1566,5 +1663,15 @@ canvas.world {
   .app:has(.find-card) .armed-banner,
   .app:has(.find-card) .news-chips {
     display: none;
+  }
+  /* the room panel fills a phone's view: nothing on top of its buttons */
+  .canvas-wrap:has(.inspector) .cam-controls,
+  .canvas-wrap:has(.inspector) .canvas-toggle,
+  .canvas-wrap:has(.inspector) .news-chips,
+  .canvas-wrap:has(.news-chip) .hint {
+    display: none;
+  }
+  .hint {
+    top: 66px; /* below the auto-dig switch */
   }
 }

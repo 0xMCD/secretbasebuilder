@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { ENVIRONMENTS } from '../core/catalog';
-import { setBaseName, setEnvironment, setOverlay, startOver } from '../core/actions';
+import { setBaseName, setEnvironment, setOverlay } from '../core/actions';
 import { getState } from '../core/store';
 import { canRedo, canUndo, redo, undo } from '../core/undo';
-import { clearAutosave, exportBase, importBase, serialize } from '../persistence/save';
+import type { SaveFile } from '../core/types';
+import { arm } from '../input/armed';
+import { deserialize, exportBase, serialize } from '../persistence/save';
+import { deleteBase, switchMode } from '../persistence/slots';
 import { encodeShare, shareUrl } from '../persistence/share';
+import { fitWholeBase } from '../render/renderer';
 import { downloadSnapshot } from '../render/snapshot';
 import { ChallengesButton } from './Challenges';
 import { BookButton } from './Book';
 import { useGameState, useMuted } from './hooks';
+import { MODES } from './modes';
 import { setMuted, unlockAudio } from '../audio/sound';
 
-export function TopBar() {
+export function TopBar({ onOpen }: { onOpen: (save: SaveFile) => void }) {
   const state = useGameState();
   const muted = useMuted();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -41,14 +46,20 @@ export function TopBar() {
     };
   }, [menuOpen]);
   const empty = state.placements.length === 0;
+  const other = state.mode === 'creative' ? 'adventure' : 'creative';
+  const onSwitch = () => {
+    arm(null);
+    switchMode(other);
+    if (!getState().needsEnvironmentPick) fitWholeBase();
+  };
   const menuItem = (run: () => void) => () => {
     setMenuOpen(false);
     run();
   };
 
   const onShare = async () => {
-    // Progress is earned, not shared — strip it from the code.
-    const url = shareUrl(await encodeShare({ ...serialize(getState()), completedChallenges: [], treasures: [], dogs: [], gifts: [] }));
+    // Progress is earned, not shared — strip it from the code. Links always open in Creative.
+    const url = shareUrl(await encodeShare({ ...serialize(getState()), mode: 'creative', completedChallenges: [], treasures: [], dogs: [], gifts: [] }));
     setShareLink(url);
     try {
       await navigator.clipboard.writeText(url);
@@ -62,7 +73,8 @@ export function TopBar() {
   const onImportFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const skipped = importBase(await file.text());
+      const { save, skipped } = deserialize(await file.text());
+      onOpen(save);
       if (skipped > 0) alert(`Base loaded! (${skipped} unknown module(s) were skipped.)`);
     } catch {
       alert("That file doesn't look like a Secret Base save.");
@@ -82,18 +94,24 @@ export function TopBar() {
         maxLength={40}
         aria-label="Base name"
       />
-      <select
-        className="env-select"
-        value={state.environmentId}
-        onChange={(e) => setEnvironment(e.target.value)}
-        aria-label="Environment"
-      >
-        {ENVIRONMENTS.map((env) => (
-          <option key={env.id} value={env.id}>
-            {env.name}
-          </option>
-        ))}
-      </select>
+      {state.mode === 'adventure' ? (
+        <span className="mode-chip">
+          {MODES.adventure.icon} {MODES.adventure.name}
+        </span>
+      ) : (
+        <select
+          className="env-select"
+          value={state.environmentId}
+          onChange={(e) => setEnvironment(e.target.value)}
+          aria-label="Environment"
+        >
+          {ENVIRONMENTS.map((env) => (
+            <option key={env.id} value={env.id}>
+              {env.name}
+            </option>
+          ))}
+        </select>
+      )}
       <div className="topbar-spacer" />
       <button
         className={state.overlayOn ? 'btn active' : 'btn'}
@@ -108,7 +126,7 @@ export function TopBar() {
       <button className="btn" onClick={redo} disabled={!canRedo()} title="Redo (Ctrl+Y)">
         ↪
       </button>
-      <ChallengesButton />
+      {state.mode === 'creative' && <ChallengesButton />}
       <BookButton />
       <button
         className="btn"
@@ -133,6 +151,10 @@ export function TopBar() {
         </button>
         {menuOpen && (
           <div className="menu" role="menu">
+            <button className="menu-item" role="menuitem" onClick={menuItem(onSwitch)}>
+              {MODES[other].icon} Play {MODES[other].name} <small>this base stays saved here</small>
+            </button>
+            <div className="menu-sep" />
             <button className="menu-item" role="menuitem" disabled={empty} onClick={menuItem(() => void onShare())}>
               🔗 Share link <small>opens this exact base</small>
             </button>
@@ -187,8 +209,8 @@ export function TopBar() {
           <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="confirm-title">Start over?</div>
             <p className="confirm-text">
-              This clears your whole base and takes you back to the start screen. There's no undo
-              for this one!
+              This clears your whole {MODES[state.mode].name} base and takes you back to the start screen. There's no
+              undo for this one! Your {MODES[other].name} base isn't touched.
             </p>
             <div className="confirm-actions">
               <button className="btn" onClick={() => setConfirmingClear(false)}>
@@ -198,8 +220,8 @@ export function TopBar() {
                 className="btn danger"
                 onClick={() => {
                   setConfirmingClear(false);
-                  clearAutosave();
-                  startOver();
+                  arm(null);
+                  deleteBase();
                 }}
               >
                 🗑 Start over

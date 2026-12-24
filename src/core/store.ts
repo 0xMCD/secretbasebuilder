@@ -9,6 +9,7 @@ export type Listener = () => void;
 
 export function initialState(): GameState {
   return {
+    mode: 'creative',
     baseName: 'My Secret Base',
     environmentId: DEFAULT_ENVIRONMENT,
     placements: [],
@@ -16,6 +17,7 @@ export function initialState(): GameState {
     activeTheme: DEFAULT_THEME,
     selectedId: null,
     needsEnvironmentPick: true,
+    needsModePick: true,
     completedChallenges: [],
     treasures: [],
     digSeed: 0, // dealt when a new base starts
