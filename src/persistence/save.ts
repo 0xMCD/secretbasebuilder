@@ -1,5 +1,5 @@
 /**
- * Save format v7 + file export. (Autosave and the two slots: slots.ts.)
+ * Save format v8 + file export. (Autosave and the two slots: slots.ts.)
  * Contract: docs/ARCHITECTURE.md → "Save format". Fields a save doesn't have
  * (or has wrong) get defaults; older versions aren't otherwise migrated. An
  * unreadable save is rejected, never a crash.
@@ -8,13 +8,14 @@ import type { GameState, Placement, SaveFile } from '../core/types';
 import { getDef, getEnvironment, getTheme, DEFAULT_ENVIRONMENT } from '../core/catalog';
 import { CHALLENGES } from '../core/challenges';
 import { TOOLS } from '../core/economy';
+import { getNewcomer } from '../core/newcomers';
 import { getState } from '../core/store';
 import { getTreasure, seedFrom } from '../core/treasures';
 import { getDog, isGift } from '../core/visitors';
 
 export function serialize(state: GameState): SaveFile {
   return {
-    version: 7,
+    version: 8,
     mode: state.mode,
     baseName: state.baseName,
     environmentId: state.environmentId,
@@ -34,6 +35,8 @@ export function serialize(state: GameState): SaveFile {
     piles: state.piles,
     lumps: state.lumps,
     tools: state.tools,
+    friends: state.friends,
+    wishing: state.wishing,
   };
 }
 
@@ -51,7 +54,7 @@ export function deserialize(json: string): DeserializeResult {
   const raw: unknown = JSON.parse(json);
   if (typeof raw !== 'object' || raw === null) throw new Error('Save file is not an object');
   const file = raw as Omit<Partial<SaveFile>, 'version'> & { version?: number };
-  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 7) {
+  if (!Number.isInteger(file.version) || file.version! < 1 || file.version! > 8) {
     throw new Error(`Unsupported save version: ${String(file.version)}`);
   }
 
@@ -87,7 +90,7 @@ export function deserialize(json: string): DeserializeResult {
 
   return {
     save: {
-      version: 7,
+      version: 8,
       mode: file.mode === 'adventure' ? 'adventure' : 'creative',
       baseName: typeof file.baseName === 'string' && file.baseName ? file.baseName : 'My Secret Base',
       environmentId,
@@ -107,6 +110,8 @@ export function deserialize(json: string): DeserializeResult {
       ),
       lumps: Array.isArray(file.lumps) ? [...new Set(file.lumps.filter(isCount))] : [],
       tools: ids(file.tools, (id) => id in TOOLS),
+      friends: ids(file.friends, (id) => !!getNewcomer(id)),
+      wishing: typeof file.wishing === 'string' && getNewcomer(file.wishing) ? file.wishing : null,
     },
     skipped,
   };

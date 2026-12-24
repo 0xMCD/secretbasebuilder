@@ -166,6 +166,32 @@ for (const d of visitors.dogs ?? []) {
 // ---- adventure.json ----
 const adventure = read('src/content/adventure.json');
 const kindById = new Map((modules.kinds ?? []).map((k) => [k.id, k]));
+
+// ---- newcomers.json ----
+const { newcomers = [] } = read('src/content/newcomers.json');
+checkUnique(newcomers, 'newcomers.json');
+const brought = newcomers.flatMap((n) => n.brings ?? []);
+if (new Set(brought).size !== brought.length) err('newcomers.json: two newcomers bring the same room');
+for (const n of newcomers) {
+  const label = `newcomers.json "${n.id}"`;
+  if (!ID.test(n.id ?? '') || !n.name || !n.says || !n.note) err(`${label}: needs id, name, says and note`);
+  if (!(themes.themes ?? []).some((t) => t.id === n.style)) err(`${label}: unknown style "${n.style}"`);
+  for (const c of ['shirt', 'pants', 'skin', 'hair']) if (!HEX.test(n.look?.[c] ?? '')) err(`${label}: look.${c} must be #rrggbb`);
+  if (n.wishes?.length !== 3) err(`${label}: needs exactly 3 wishes`);
+  for (const w of n.wishes ?? []) {
+    for (const id of [w.kind, w.a, w.b]) {
+      if (id === undefined) continue;
+      const kind = kindById.get(id);
+      if (!kind || kind.gift) err(`${label}: can't wish for "${id}" (unknown, or only from the drone)`);
+    }
+  }
+  if (!n.brings?.length) err(`${label}: must bring a room`);
+  for (const id of n.brings ?? []) {
+    if (!adventure.rooms?.[id]) err(`${label}: "${id}" has no price in adventure.json`);
+    if (adventure.starterRooms?.includes(id)) err(`${label}: "${id}" is already a starter room`);
+  }
+}
+
 for (const id of adventure.starterRooms ?? []) {
   const kind = kindById.get(id);
   if (!kind) err(`adventure.json: unknown starter room "${id}"`);

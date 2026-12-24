@@ -23,6 +23,7 @@ import { OpenBaseDialog, useOpenBase } from './OpenBase';
 import { Inspector } from './Inspector';
 import { DigToast } from './DigToast';
 import { EventCenter } from './Events';
+import { Newcomers } from './Newcomers';
 import { AutoDigToggle, ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
@@ -148,6 +149,7 @@ export function App() {
           <Inspector />
           <DigToast key={`dig-${state.mode}`} />
           <EventCenter key={state.mode} />
+          {state.mode === 'adventure' && <Newcomers key={state.digSeed} />}
         </div>
         <Sidebar key={state.mode} canvasRef={canvasRef} />
       </div>

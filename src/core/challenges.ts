@@ -17,6 +17,7 @@ export type Condition =
   | { type: 'floors'; count: number }
   | { type: 'minRooms'; count: number }
   | { type: 'maxRooms'; count: number }
+  | { type: 'roomKinds'; count: number }
   | { type: 'connected' }
   | { type: 'treasures'; count: number };
 
@@ -47,6 +48,8 @@ export function describeCondition(c: Condition): string {
       return `At least ${c.count} rooms`;
     case 'maxRooms':
       return `No more than ${c.count} rooms`;
+    case 'roomKinds':
+      return `${c.count} different kinds of room`;
     case 'connected':
       return 'Everything connected (doors, stairs, elevators…)';
     case 'treasures':
@@ -78,6 +81,8 @@ export function checkCondition(c: Condition, placements: Placement[], treasures:
       return counted.length >= c.count;
     case 'maxRooms':
       return counted.length > 0 && counted.length <= c.count;
+    case 'roomKinds':
+      return new Set(counted.map(kindOf)).size >= c.count;
     case 'connected':
       // residents can walk everywhere from the core shaft (same rule as the renderer)
       return rooms.length > 0 && strandedIds(placements).length === 0;

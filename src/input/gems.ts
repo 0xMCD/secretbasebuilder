@@ -14,6 +14,10 @@ import { sfx } from '../audio/sound';
 import { pileSpot, toPurse } from '../render/gems';
 import { dust } from '../render/juice';
 
+/** Kids mash: taps on a room whose gems were just grabbed don't open its panel. */
+const MASH_MS = 700;
+let grabbed = { id: '', at: -Infinity };
+
 /** Collects the pile in the room at this cell. False: there isn't one. */
 export function takePileAt(cx: number, cy: number): boolean {
   const { placements } = getState();
@@ -22,7 +26,13 @@ export function takePileAt(cx: number, cy: number): boolean {
     return !!def && def.layer !== 'decor' && cx >= p.x && cx < p.x + def.w && cy >= p.y && cy < p.y + def.h;
   });
   const n = room ? collectPile(room.id) : 0;
-  if (!room || n === 0) return false;
+  if (!room) return false;
+  if (n === 0) {
+    const mash = grabbed.id === room.id && performance.now() - grabbed.at < MASH_MS;
+    if (mash) grabbed.at = performance.now();
+    return mash;
+  }
+  grabbed = { id: room.id, at: performance.now() };
   const { x, y } = pileSpot(room);
   toPurse(n, x, y - 24);
   sfx.gems(n);
@@ -76,10 +86,11 @@ export function onNotice(fn: () => void): () => void {
   noticeListeners.add(fn);
   return () => noticeListeners.delete(fn);
 }
-function show(text: string | null): void {
+/** Says something short in the hint's place. */
+export function notify(text: string | null): void {
   notice = text;
   clearTimeout(timer);
-  if (text) timer = setTimeout(() => show(null), 3000);
+  if (text) timer = setTimeout(() => notify(null), 3000);
   for (const fn of noticeListeners) fn();
 }
 
@@ -91,7 +102,7 @@ export function tapSeam(cx: number, cy: number): boolean {
     arm({ defId: MINE, theme: 'cozy' });
     sfx.tap();
   } else {
-    show(`⛏️ A Gem Mine goes here! Save up ${priceOf(MINE) - gems(s)} more 💎`);
+    notify(`⛏️ A Gem Mine goes here! Save up ${priceOf(MINE) - gems(s)} more 💎`);
     sfx.invalid();
   }
   return true;

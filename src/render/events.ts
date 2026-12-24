@@ -395,6 +395,7 @@ export function drawEventProps(c: CanvasRenderingContext2D): void {
   }
   for (const b of burst) {
     const e = (clock - b.at) / 1.4;
+    if (e < 0) continue; // any moment now
     for (let k = 0; k < 14; k++) {
       const a = (k / 14) * Math.PI * 2 + h01(k, 9);
       const d = (b.wish ? 90 : 170) * (1 - (1 - e) ** 3) * (0.5 + h01(k, 8) * 0.7);
@@ -404,6 +405,13 @@ export function drawEventProps(c: CanvasRenderingContext2D): void {
       else c.fillRect(b.x + Math.cos(a) * d - 7, b.y + Math.sin(a) * d + e * e * 120 - 7, 14, 14);
     }
     c.globalAlpha = 1;
+  }
+}
+
+/** Confetti: something lovely happened here. */
+export function celebrate(x: number, y: number): void {
+  for (const [dx, dy, late] of [[0, 0, 0], [-120, -60, 0.25], [120, -80, 0.45], [0, -150, 0.7], [-70, 20, 1], [80, 0, 1.2]]) {
+    burst.push({ x: x + dx, y: y + dy, at: clock + late, wish: false });
   }
 }
 

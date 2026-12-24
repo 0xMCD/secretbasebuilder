@@ -143,13 +143,17 @@ export interface GameState {
   lumps: number[];
   /** Adventure: carrying tools bought (content/adventure.json tools). */
   tools: string[];
+  /** Adventure: newcomers who have moved in, in order (never revoked). */
+  friends: string[];
+  /** Adventure: the newcomer whose wishes the player picked, if any. */
+  wishing: string | null;
   /** Adventure: gems in residents' hands. Saved as collected, so never lost. */
   carrying: number;
 }
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
 export interface SaveFile {
-  version: 7;
+  version: 8;
   mode: Mode;
   baseName: string;
   environmentId: EnvironmentId;
@@ -163,4 +167,6 @@ export interface SaveFile {
   piles: Record<string, number>;
   lumps: number[];
   tools: string[];
+  friends: string[];
+  wishing: string | null;
 }

@@ -87,3 +87,14 @@ export function digsPerMinute(p: Placement): number {
   const def = getDef(p.defId);
   return def ? (ROOMS[def.kind]?.digs ?? 0) * def.w * def.h : 0;
 }
+
+/** Where a room goes when you tap cell (cx, cy): centred on it, or slid over to
+ * fit as long as it still covers the tapped cell. */
+export function fitAround(s: Parameters<typeof canBuildAt>[0], def: ModuleDef, cx: number, cy: number): [number, number] {
+  const mx = cx - Math.floor((def.w - 1) / 2);
+  const my = cy - Math.floor((def.h - 1) / 2);
+  const spots: [number, number][] = [];
+  for (let x = cx - def.w + 1; x <= cx; x++) for (let y = cy - def.h + 1; y <= cy; y++) spots.push([x, y]);
+  const off = ([x, y]: [number, number]) => Math.abs(x - mx) + Math.abs(y - my);
+  return spots.sort((a, b) => off(a) - off(b)).find(([x, y]) => canBuildAt(s, def, x, y)) ?? [mx, my];
+}

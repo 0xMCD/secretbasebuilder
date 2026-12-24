@@ -91,6 +91,8 @@ a grander set of rooms.
 - Wishes reuse the challenge conditions (has a kind, next to, how deep), so any
   layout that fits is right.
 - They never leave, get sad, or get worse.
+- Built so far: the first 6, bringing 11 rooms (23 left for the other 18, so many
+  will bring one room, or a decoration or tool).
 
 ## The long game
 - Launching the rocket is the ending: a proper show, then keep playing.

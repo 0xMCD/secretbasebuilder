@@ -12,7 +12,7 @@ export const MODES: Record<Mode, { icon: string; name: string; blurb: string; no
     icon: '🧭',
     name: 'Adventure',
     blurb: 'Start with a hole in the ground and grow it into the greatest secret base ever.',
-    note: '🚧 Early version! Earn gems and grow. Newcomers and more rooms are on their way.',
+    note: '🚧 Early version! Six newcomers to meet so far, and more on their way.',
     picture: 'gemmine_3x2',
   },
 };

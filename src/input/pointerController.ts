@@ -25,6 +25,8 @@ import { getZoomMode } from './zoomMode';
 import { digAt } from './digging';
 import { takeLumpAt, takePileAt, tapSeam } from './gems';
 import { tapEvent } from '../render/events';
+import { fitAround } from '../core/mines';
+import { tapNewcomer } from '../render/newcomers';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
 const DOUBLE_TAP_MS = 320;
@@ -53,7 +55,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
     const def = a && getDef(a.defId);
     if (!def) return null;
     const [cx, cy] = screenToCell(getCamera(), sx, sy);
-    return [cx - Math.floor((def.w - 1) / 2), cy - Math.floor((def.h - 1) / 2)];
+    return fitAround(getState(), def, cx, cy);
   };
 
   /** Mouse/pen hovering with a card armed: preview where it would land. */
@@ -77,7 +79,8 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   const tapVisitor = (e: PointerEvent): boolean => {
     const cam = getCamera();
     const p = pos(e);
-    return tapEvent(cam.offsetX + p.x / cam.zoom, cam.offsetY + p.y / cam.zoom, FINGER / 2 / cam.zoom);
+    const at = [cam.offsetX + p.x / cam.zoom, cam.offsetY + p.y / cam.zoom, FINGER / 2 / cam.zoom] as const;
+    return tapNewcomer(...at) || tapEvent(...at);
   };
 
   const onDown = (e: PointerEvent) => {

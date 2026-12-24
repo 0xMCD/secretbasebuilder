@@ -152,7 +152,7 @@ describe('save serialize/deserialize', () => {
 
   it('fills in what an older save lacks, and keeps known badges, dogs and gifts', () => {
     const v1 = deserialize('{"version":1,"baseName":"Old","environmentId":"suburban","placements":[]}');
-    expect(v1.save.version).toBe(7);
+    expect(v1.save.version).toBe(8);
     expect(v1.save.completedChallenges).toEqual([]);
     expect(v1.save.dogs).toEqual([]);
     expect(v1.save.digSeed).toBeGreaterThan(0);

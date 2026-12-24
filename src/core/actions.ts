@@ -11,6 +11,7 @@ import { planConnection } from './routes';
 import { getTreasure, newDigSeed } from './treasures';
 import { getDog, isGift } from './visitors';
 import { isAvailable, startingRooms } from './adventure';
+import { chosen, granted, waiting } from './newcomers';
 import { canAfford, gems, isLastVault, LUMP_GEMS, looseLumps, pileAfterVisit, pileCap, settle, spent, TOOLS, worth } from './economy';
 
 let uidCounter = 0;
@@ -191,7 +192,7 @@ export function select(id: string | null): void {
 
 /** What belongs to the player rather than the base: kept through undo and
  * when opening a friend's base. */
-type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' | 'dogs' | 'gifts' | 'earned' | 'piles' | 'lumps' | 'tools'>;
+type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' | 'dogs' | 'gifts' | 'earned' | 'piles' | 'lumps' | 'tools' | 'friends' | 'wishing'>;
 
 /** Replaces base content wholesale (import / load). Clears undo history. */
 export function loadBase(
@@ -216,6 +217,8 @@ export function loadBase(
     piles: base.piles ?? {},
     lumps: base.lumps ?? [],
     tools: base.tools ?? [],
+    friends: base.friends ?? [],
+    wishing: base.wishing ?? null,
     carrying: 0,
   });
 }
@@ -255,6 +258,25 @@ export function stampChallenges(ids: string[]): void {
   const add = ids.filter((id) => !have.includes(id));
   if (add.length === 0) return;
   setState({ completedChallenges: [...have, ...add] });
+}
+
+// --- newcomers (Adventure; not undoable: people aren't bricks) ---
+
+/** Picks whose wishes to work on. Swap whenever you like. */
+export function wishFor(id: string): boolean {
+  const s = getState();
+  if (!waiting(s).some((n) => n.id === id)) return false;
+  if (s.wishing !== id) setState({ wishing: id });
+  return true;
+}
+
+/** The chosen newcomer moves in, if all their wishes are true right now. */
+export function moveIn(): string | null {
+  const s = getState();
+  const who = chosen(s);
+  if (!who || !granted(who, s).every(Boolean)) return null;
+  setState({ friends: [...s.friends, who.id], wishing: null });
+  return who.id;
 }
 
 // --- gems (Adventure; not undoable: what's earned is earned) ---

@@ -36,7 +36,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - Adding a module kind = edit `src/content/modules.json` + add a painter in
   `src/render/procedural/rooms{Home,Fun,Ops,Decor}.ts` (shared theme-aware
   props in `kit.ts`) + register it in `src/render/procedural/furniture.ts`.
-  No engine changes. Give the kind an activity in `src/core/activities.ts`
+  No engine changes. For Adventure, price it in `adventure.json` and have someone
+  in `newcomers.json` bring it. Give the kind an activity in `src/core/activities.ts`
   (a test enforces it), an inspector comment in `src/content/visitors.json`
   (validate:content enforces it) and mark furniture residents use with `spot()`
   (`render/spots.ts`). Painters draw flat props only — shells, bevel/outline,

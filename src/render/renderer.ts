@@ -34,6 +34,7 @@ import { drawFx, fxSeed } from './fx';
 import { agentDebug, drawAgents, forceCrew, updateAgents } from './agents';
 import { drawReactions } from './reactions';
 import { drawEventProps, drawSky, eventDebug, forceEvent, updateEvents } from './events';
+import { updateNewcomers } from './newcomers';
 import { getDog } from '../core/visitors';
 import { drawPuffs, drawRejects, dust, poof, shake, shakeOffset } from './juice';
 import { sfx } from '../audio/sound';
@@ -440,6 +441,7 @@ function draw(): void {
     dropGem(id, at.x + (Math.random() < 0.5 ? -90 : 90), at.y - 110); // out of the rock
   }
   updateAgents(roomPlacements, dt, env, nightAmount(t), { view: viewRect, footsteps: cam.zoom > 0.6 }, dogCoats(state.dogs));
+  updateNewcomers(dt);
   updateEvents(dt, t, DAY_LENGTH);
   drawCarsBack(c);
   drawAgents(c);

@@ -9,8 +9,8 @@ import { getState, resetState } from './store';
 import { canUndo } from './undo';
 import { writeReport } from './visitors';
 
-const creative = { mode: 'creative' as const, gifts: [] };
-const adventure = { mode: 'adventure' as const, gifts: [] };
+const creative = { mode: 'creative' as const, gifts: [], friends: [] };
+const adventure = { mode: 'adventure' as const, gifts: [], friends: [] };
 
 beforeEach(() => resetState());
 

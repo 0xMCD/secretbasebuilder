@@ -1791,3 +1791,445 @@ canvas.world {
     justify-content: flex-start;
   }
 }
+
+/* --- newcomers (Adventure) --- */
+.wish-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 7px;
+  background: rgba(20, 27, 38, 0.94);
+  border: 2px solid #f5c542;
+  border-radius: 18px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  animation: rise 0.25s ease-out;
+}
+.wish-bar button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.wish-bar.asking {
+  padding: 0;
+  animation: rise 0.25s ease-out, ask 1.8s ease-in-out 0.4s infinite;
+}
+@keyframes ask {
+  50% {
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 26px 4px rgba(245, 197, 66, 0.65);
+  }
+}
+.wish-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px 7px 7px;
+  background: none;
+  border: 0;
+  font-size: 16px !important;
+  font-weight: 700;
+}
+.wish-ask img,
+.wish-who img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #35507a;
+}
+.wish-who {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.wish {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 3px;
+  border: 2px solid #3a485a;
+  border-radius: 12px;
+  background: #1a2330;
+}
+.wish.saving {
+  background: linear-gradient(to top, #17607a var(--full), #1a2330 var(--full));
+}
+.wish.ready {
+  border-color: #4fdcf5;
+  background: #1a3a48;
+  box-shadow: 0 0 10px rgba(79, 220, 245, 0.45);
+}
+.wish.done {
+  border-color: #6fcf5a;
+  background: #1f3a24;
+}
+.wish-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 38px;
+  max-width: 100%;
+}
+.wish-pic img {
+  max-width: 100%;
+  max-height: 38px;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.wish-pic.pair img {
+  max-width: 28px;
+}
+.wish-pic img.prop {
+  /* a prop is mostly empty space: grow it from the floor up */
+  transform-origin: 50% 92%;
+  transform: translateY(-8%) scale(1.75);
+}
+.wish-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+.wish-floors {
+  flex-direction: column-reverse;
+  gap: 3px;
+}
+.wish-floors i {
+  width: 30px;
+  height: 7px;
+  border-radius: 2px;
+  background: #ffcf6b;
+}
+.wish-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #bff3ff;
+}
+.wish-tick,
+.wish-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+  color: #10240c;
+  background: #7ee063;
+}
+.wish-count {
+  color: #2a2115;
+  background: #ffd166;
+}
+.wish-tick {
+  animation: tick 0.4s cubic-bezier(0.3, 1.8, 0.6, 1);
+}
+@keyframes tick {
+  from {
+    transform: scale(0);
+  }
+}
+
+.newcomer-panel {
+  background: linear-gradient(180deg, #1b2432, #141a24);
+  border: 1px solid #2c3745;
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+}
+.newcomer-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.newcomer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid #3a485a;
+  border-radius: 14px;
+}
+.newcomer.picked {
+  border-color: #f5c542;
+  background: rgba(245, 197, 66, 0.08);
+}
+@media (hover: hover) {
+  .newcomer:hover {
+    border-color: #f5c542;
+  }
+}
+.newcomer-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.newcomer-top b {
+  display: block;
+  font-size: 19px;
+}
+.newcomer-face {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 14px;
+  background: #35507a;
+}
+.newcomer-says {
+  font-size: 14px;
+  color: #c9d3de;
+}
+.newcomer-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #9fb0c2;
+}
+.newcomer-row {
+  display: flex;
+  gap: 8px;
+}
+.wish.big,
+.brings {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 7px 4px;
+}
+.brings {
+  flex: 0 1 50%;
+}
+.brings img {
+  max-width: 100%;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.wish-name {
+  font-size: 12.5px;
+  line-height: 1.2;
+  text-align: center;
+}
+.newcomer-go {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: 10px;
+  font-weight: 800;
+  text-align: center;
+  color: #2a2115;
+  background: linear-gradient(180deg, #ffe08a, #ffc94d);
+}
+
+.movein-card {
+  position: absolute;
+  bottom: 14px; /* the hatch, where it's all happening, stays in view */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(500px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #33291a, #1f1a14);
+  border: 2px solid #f5c542;
+  border-radius: 16px;
+  color: #f6ecd6;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 30px rgba(245, 197, 66, 0.45);
+  animation: toast-pop 0.35s ease-out;
+}
+.movein-face,
+.movein-room {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.movein-face img {
+  display: block;
+  width: 92px;
+  height: 92px;
+  border-radius: 14px;
+  background: #35507a;
+}
+.movein-body {
+  flex: 1;
+  min-width: 0;
+}
+.movein-room {
+  flex: 0 1 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+}
+/* someone moving in is the news: other cards wait underneath */
+.app:has(.movein-card) .find-card,
+.app:has(.movein-card) .dig-toast {
+  display: none;
+}
+
+.card-new {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2a2115;
+  background: #ffd166;
+}
+.book-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+.book-friend {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.book-friend:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+.book-friend img {
+  border-radius: 10px;
+  background: #35507a;
+}
+.book-friend .book-name,
+.book-friend .book-fact,
+.book-brought {
+  display: block;
+}
+.book-brought {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #ffd98a;
+}
+/* the room panel sits where the wishes are */
+.canvas-wrap:has(.inspector) .wish-bar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* placing something: a phone needs all the dirt it can get */
+  .canvas-wrap:has(.armed-banner) .wish-bar {
+    display: none;
+  }
+  .wish-bar {
+    left: 8px;
+    bottom: 8px;
+    gap: 6px;
+    padding: 5px 8px 5px 5px;
+  }
+  .wish-ask img,
+  .wish-who img {
+    width: 44px;
+    height: 44px;
+  }
+  .wish {
+    width: 58px;
+    height: 54px;
+  }
+  .wish-pic {
+    height: 30px;
+  }
+  .wish-pic img {
+    max-height: 30px;
+  }
+  .wish-pic.pair img {
+    max-width: 24px;
+  }
+  .newcomer-panel {
+    padding: 12px;
+  }
+  /* side by side, so it reads as a choice: pictures do the talking */
+  .newcomer-pair {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .newcomer {
+    padding: 9px 7px;
+    gap: 7px;
+  }
+  .newcomer-top {
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+  }
+  .newcomer-top b {
+    font-size: 16px;
+  }
+  .newcomer-says {
+    display: block;
+    min-height: 48px;
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+  .newcomer-face {
+    width: 72px;
+    height: 72px;
+  }
+  .newcomer .newcomer-row {
+    gap: 5px;
+  }
+  .newcomer .wish.big .wish-name {
+    display: none;
+  }
+  .newcomer .brings {
+    padding: 2px 0;
+  }
+  .newcomer .wish-name {
+    font-size: 11.5px;
+  }
+  .newcomer-go {
+    padding: 11px 4px;
+  }
+  .movein-card {
+    bottom: 8px;
+    gap: 10px;
+    padding: 10px;
+  }
+  .movein-face img {
+    width: 64px;
+    height: 64px;
+  }
+}
+/* the book opens inside the top bar: its close button isn't a toolbar button */
+.topbar .challenge-head .btn {
+  flex: none;
+  padding: 6px 14px;
+}

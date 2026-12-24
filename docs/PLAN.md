@@ -447,10 +447,19 @@ tested); residents only report "picked up" and "delivered" to it.
   *For P6.6:* a second, deeper vault made no difference in a 14-row base (31 vs
   32): waiting for the car costs more than the ride. A second shaft may matter
   more; re-measure when depths open.
-- [ ] **P6.4 Newcomers** — the first 6: choice of two, picture wishes, move-in
-  moment, rooms they bring, a page in the book. Resident cap 8 → 16 (check
-  frame cost).
-  *Done when: a new player reaches the second newcomer with no instructions.*
+- [x] **P6.4 Newcomers** — six people (`content/newcomers.json`), two at the hatch
+  at a time. Pick one; a bar shows their three picture wishes, which fill up as
+  you save and tick when true. Tapping a wish hands you the room. All three true:
+  they move in (confetti, everyone dances), bring 1–2 rooms (11 in all, tagged
+  New! and listed first), and get a Friends page in the book.
+  Adventure's crew is now one resident + everyone who moved in, not one per two
+  rooms; Creative's cap went 8 → 16 (at most 1–2 ms a frame more).
+  Tapping beside something now slides a wide room over to fit.
+  Bots in the real game code, clock run fast: first friend after 1 min (2½ for a
+  slow player), second after 2–6, all six in 12–19. Real kids will be slower.
+  Longest wait without ever tapping a pile: usually 2–3 min, once 4½, when Pip is
+  picked first. *Watch this in the playtest.* "No instructions" is only tested by
+  bots so far; the playtest is the real check.
 - [ ] **Playtest stop** — a kid or two plays P6.1–P6.4. Watch whether they
   start on the next newcomer without being asked. Adjust before going on.
 - [ ] **P6.5 Power** — generators with sockets (hamster wheel first), napping

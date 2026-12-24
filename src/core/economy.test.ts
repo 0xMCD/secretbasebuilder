@@ -220,6 +220,9 @@ describe('carrying', () => {
     expect(choosePile([pile('one', 1, 0, 1), pile('full', 5, 2, 2)], 5, () => 0.5)).toBe('full');
     expect(choosePile([pile('one', 1, 0, 1)], 5, () => 0.5)).toBeNull();
     expect(choosePile([pile('taken', 0, 0, 1)], 5, () => 0)).toBeNull();
+    // two gems: worth it when there are only a couple of you
+    expect(choosePile([pile('two', 2, 0, 1)], 5, () => 0.2, 2)).toBe('two');
+    expect(choosePile([pile('two', 2, 0, 1)], 5, () => 0.2, 8)).toBeNull();
   });
 
   it('goes to the nearest vault it can reach', () => {

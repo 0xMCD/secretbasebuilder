@@ -84,14 +84,21 @@ ways in, and aren't undoable. Residents move gems pile → `carrying` →
 Anything the player buys must be in the undo snapshot, or undo could overdraw. `canAfford` guards placing and resizing; `canBuildAt` (`core/mines.ts`) is
 `canPlace` plus "mines go on seams" and is what the UI and ghost must ask.
 
+**Newcomers** (`core/newcomers.ts`): `waiting()` derives who's at the hatch from
+`friends` (moved in, never undone), so a wish must never need a room nobody has
+brought yet; `newcomers.test.ts` walks every possible order to prove there are
+always two to choose from. `render/newcomers.ts` runs the show and calls
+`moveIn()`; `render/looks.ts` draws what they wear; `ui/Newcomers.tsx` is the wish
+bar, chooser, celebration card and Friends page.
+
 ### Save format (`persistence/save.ts`)
 
 ```json
-{ "version": 7, "mode": "creative", "baseName": "...", "environmentId": "suburban",
+{ "version": 8, "mode": "creative", "baseName": "...", "environmentId": "suburban",
   "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }],
   "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345,
   "dogs": ["biscuit"], "gifts": ["goldduck"],
-  "earned": 40, "piles": { "p1": 3 }, "lumps": [0, 2], "tools": ["wheelbarrow"] }
+  "earned": 40, "piles": { "p1": 3 }, "lumps": [0, 2], "tools": ["wheelbarrow"], "friends": ["nana"], "wishing": "pip" }
 ```
 `completedChallenges`, `treasures` (oldest first), `digSeed` (deals where
 everything is buried), `dogs` and `gifts` are the player's progress: kept

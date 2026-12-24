@@ -3,6 +3,7 @@ import { isAvailable } from '../core/adventure';
 import { buyTool } from '../core/actions';
 import { canAfford, gems, priceOf, TOOLS } from '../core/economy';
 import { sizeAllowed } from '../core/mines';
+import { broughtBy, NEWCOMERS } from '../core/newcomers';
 import { CATEGORIES, KINDS, THEMES, getDef } from '../core/catalog';
 import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
@@ -47,7 +48,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
   const [styleChoice, setStyleChoice] = useState<Record<string, string>>({});
   const armed = useArmed();
   const state = useGameState();
-  const { gifts, mode } = state;
+  const { gifts, mode, friends, placements } = state;
   const have = mode === 'adventure' ? gems(state) : Infinity;
   // tapped something too expensive: say how much more to save
   const [short, setShort] = useState<{ defId: string; n: number } | null>(null);
@@ -64,7 +65,12 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
     sfx.invalid();
     setShort((s) => ({ defId, n: (s?.n ?? 0) + 1 }));
   };
-  const canBuild = useMemo(() => new Set(KINDS.filter((k) => isAvailable(k.id, { mode, gifts })).map((k) => k.id)), [mode, gifts]);
+  const canBuild = useMemo(() => new Set(KINDS.filter((k) => isAvailable(k.id, { mode, gifts, friends })).map((k) => k.id)), [mode, gifts, friends]);
+  // rooms a newcomer brought that you haven't built yet: up front, with a tag
+  const fresh = useMemo(() => {
+    const built = new Set(placements.map((p) => getDef(p.defId)?.kind));
+    return new Set(mode === 'adventure' ? broughtBy(friends).filter((k) => !built.has(k)) : []);
+  }, [mode, friends, placements]);
   const categories = CATEGORIES.filter((c) => KINDS.some((k) => k.category === c.id && canBuild.has(k.id)));
 
   const recent = useRecent().filter((r) => canBuild.has(getDef(r.defId)?.kind ?? ''));
@@ -85,8 +91,8 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
     };
     // Decor props always sort AFTER rooms — they're a different kind of thing.
     const layerRank = (k: KindDef) => (k.layer === 'decor' ? 1 : 0);
-    return [...filtered].sort((a, b) => layerRank(a) - layerRank(b) || by[sort](a, b));
-  }, [search, category, sort, canBuild]);
+    return [...filtered].sort((a, b) => layerRank(a) - layerRank(b) || Number(fresh.has(b.id)) - Number(fresh.has(a.id)) || by[sort](a, b));
+  }, [search, category, sort, canBuild, fresh]);
 
   return (
     <div className="sidebar">
@@ -165,6 +171,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
             )}
             <KindCard
               kind={kind}
+              fresh={fresh.has(kind.id)}
               sizes={kind.sizes.filter((s) => sizeAllowed(`${kind.id}_${s.w}x${s.h}`, mode))}
               themeId={styleChoice[kind.id] ?? THEMES[i % THEMES.length].id}
               defId={sizeChoice[kind.id] ?? `${kind.id}_${kind.sizes[0].w}x${kind.sizes[0].h}`}
@@ -180,7 +187,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
           </div>
         ))}
         {kinds.length === 0 && <div className="empty-list">No rooms match. Try another search!</div>}
-        {mode === 'adventure' && kinds.length > 0 && <div className="more-rooms">🚧 More rooms are on their way!</div>}
+        {mode === 'adventure' && kinds.length > 0 && <div className="more-rooms">{friends.length < NEWCOMERS.length ? '👋 Everyone who moves in brings new rooms!' : '🚧 More rooms are on their way!'}</div>}
       </div>
     </div>
   );
@@ -188,6 +195,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
 
 function KindCard({
   kind,
+  fresh,
   sizes,
   themeId,
   defId,
@@ -203,6 +211,8 @@ function KindCard({
   armedDefId?: string;
   armedTheme?: string;
   kind: KindDef;
+  /** A newcomer brought it, and there isn't one yet. */
+  fresh: boolean;
   sizes: KindDef['sizes'];
   themeId: string;
   defId: string;
@@ -237,7 +247,10 @@ function KindCard({
       >
         <LazyThumb defId={def.id} themeId={theme.id} />
         <div className="card-info">
-          <div className="card-name">{kind.name}</div>
+          <div className="card-name">
+            {kind.name}
+            {fresh && <span className="card-new">New!</span>}
+          </div>
           <div className="card-meta">
             {have === Infinity ? (
               <span className={`rarity ${kind.rarity}`}>{RARITY_LABEL[kind.rarity]}</span>

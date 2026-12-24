@@ -4,6 +4,7 @@ import { TREASURES, getTreasure, livesIn, type TreasureDef, type TreasureLayer }
 import { onFind } from '../input/digging';
 import { treasureURL } from '../render/procedural/treasures';
 import { useGameState } from './hooks';
+import { FriendsPage } from './Newcomers';
 
 const LAYER_INFO: Record<TreasureLayer, [title: string, hint: string]> = {
   shallow: ['🌱 Just under the grass', 'close to the surface'],
@@ -85,7 +86,8 @@ export function BookButton() {
 }
 
 function Book({ onClose }: { onClose: () => void }) {
-  const { treasures, environmentId } = useGameState();
+  const { treasures, environmentId, mode, friends } = useGameState();
+  const [page, setPage] = useState<'treasures' | 'friends'>('treasures');
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -102,12 +104,28 @@ function Book({ onClose }: { onClose: () => void }) {
       <div className="challenge-panel" role="dialog" aria-label="Base-o-pedia" onClick={(e) => e.stopPropagation()}>
         <div className="challenge-head">
           <div className="confirm-title">
-            📖 Base-o-pedia · {treasures.length} of {TREASURES.length} found
+            📖 Base-o-pedia{page === 'treasures' && ` · ${treasures.length} of ${TREASURES.length} found`}
           </div>
           <button className="btn" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
+        {mode === 'adventure' && (
+          <div className="book-tabs" role="tablist">
+            <button className={page === 'treasures' ? 'btn active' : 'btn'} role="tab" aria-selected={page === 'treasures'} onClick={() => setPage('treasures')}>
+              🏺 Treasures
+            </button>
+            <button className={page === 'friends' ? 'btn active' : 'btn'} role="tab" aria-selected={page === 'friends'} onClick={() => setPage('friends')}>
+              👋 Friends{friends.length > 0 && ` · ${friends.length}`}
+            </button>
+          </div>
+        )}
+        {page === 'friends' && friends.length === 0 && (
+          <p className="confirm-text">Nobody has moved in yet. Build what someone at the hatch wishes for!</p>
+        )}
+        {page === 'friends' && friends.length > 0 && <p className="confirm-text">Everyone who lives here. Tap a friend to find them!</p>}
+        {page === 'friends' ? <FriendsPage onClose={onClose} /> : (
+        <>
         <p className="confirm-text">
           Look for glints in the dirt. Tap one three times to dig it up, or build a room right on top.
           A Treasure Museum shows off what you find.
@@ -131,6 +149,8 @@ function Book({ onClose }: { onClose: () => void }) {
             </div>
           </section>
         ))}
+        </>
+        )}
       </div>
     </div>
   );

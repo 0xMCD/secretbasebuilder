@@ -2,8 +2,8 @@
  * Inhabitants: little ambient residents (some in spy suits) that wander the
  * base. They walk room floors, pass through the doorway seams, and climb the
  * hatches/shafts — the same connection graph the seam renderer draws is their
- * pathfinding map. Derived from placements (1 per ~2 rooms, max 8), never
- * saved: every base is simply lived-in.
+ * pathfinding map. Never saved: Creative derives them from placements (1 per ~2
+ * rooms, max 16); Adventure has one, plus every newcomer who moved in.
  *
  * Once a room is built under the surface hatch, the entrance shaft links it
  * to a SURFACE node: residents climb up, stroll around outside, pop into the
@@ -25,8 +25,10 @@ import { getDef } from '../core/catalog';
 import type { EnvironmentDef, Placement } from '../core/types';
 import { getState } from '../core/store';
 import { deliverGems, leaveGems, takeGems } from '../core/actions';
-import { carryLoad, paysPerVisit, priceOf } from '../core/economy';
+import { carryLoad, paysPerVisit } from '../core/economy';
 import { choosePile, nearestVault } from '../core/hauling';
+import { crewSize, getNewcomer } from '../core/newcomers';
+import { drawKitBack, drawKitFront } from './looks';
 import { drawBarrow, drawGem, dropGem, pileSpot, toPurse } from './gems';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
@@ -46,7 +48,7 @@ const WALK_SPEED = 110; // world px/s
 const CLIMB_SPEED = 120;
 const SLIDE_SPEED = 400; // whoosh
 const SLIDE_FUN = 0.3; // chance of dropping everything to ride a pole in this room
-const MAX_AGENTS = 8;
+const MAX_AGENTS = 16;
 const SURFACE = '__surface';
 
 interface Door {
@@ -118,6 +120,10 @@ interface Agent {
   shirt: string;
   pants: string;
   skin: string;
+  /** A newcomer who moved in (or wants to): who, and how they look. */
+  friend?: string;
+  hair?: string;
+  kit?: string;
   /** Gems in hand, and the carrying errand they're on (Adventure). */
   load: number;
   haul?: 'fetch' | 'deliver' | null;
@@ -125,12 +131,12 @@ interface Agent {
   trying?: string | null;
   bubble?: { text: string; until: number } | null;
   /** Guests only (see Guest). */
-  guest?: 'inspector' | 'dog';
+  guest?: 'inspector' | 'dog' | 'newcomer';
 }
 
 /** A visitor with places to be (`stops`: placement ids, in order). */
 export interface Guest extends Agent {
-  guest: 'inspector' | 'dog';
+  guest: 'inspector' | 'dog' | 'newcomer';
   stops: string[];
   /** Stops already visited. */
   seen: string[];
@@ -140,6 +146,8 @@ export interface Guest extends Agent {
   leaving: boolean;
   gone: boolean;
   coat: string;
+  /** Newcomer: where on the lawn they wait. */
+  stand?: number;
   bubble: { text: string; until: number } | null;
 }
 const isGuest = (a: Agent): a is Guest => a.guest !== undefined;
@@ -408,7 +416,7 @@ function planHaul(a: Agent, room: RoomNode, bedtime: boolean): boolean {
     const coming = agents.filter((o) => o !== a && o.haul === 'fetch' && o.goal === id).length;
     return [{ id, gems: Math.max(0, n - coming * carry), there, home: home.cost }];
   });
-  const id = choosePile(options, carry, Math.random);
+  const id = choosePile(options, carry, Math.random, agents.length);
   if (!id) return false;
   a.goal = id;
   a.haul = 'fetch';
@@ -595,8 +603,49 @@ export function say(g: Agent, text: string, seconds = 1.6): void {
   g.bubble = { text, until: performance.now() + seconds * 1000 };
 }
 
+/** Puts on a newcomer's own clothes. */
+function dress<T extends Agent>(a: T, friend: string): T {
+  const look = getNewcomer(friend)?.look;
+  return Object.assign(a, { friend, spy: false }, look && { shirt: look.shirt, pants: look.pants, skin: look.skin, hair: look.hair, kit: look.kit });
+}
+
+/** A newcomer stops waiting and lives here from now on. First stop: `room`. */
+export function settleIn(g: Guest, friend: string, room: string | null): void {
+  removeGuest(g);
+  const a = dress({ ...spawnAgent(1), roomId: g.roomId, x: g.x, y: g.y, dir: g.dir, phase: g.phase }, friend);
+  if (room && rooms.has(room) && KIND_ACTIVITY[rooms.get(room)!.kind]) {
+    a.goal = a.trying = room;
+    a.act = KIND_ACTIVITY[rooms.get(room)!.kind].act;
+  }
+  agents.push(a);
+}
+
+/** Where a newcomer who moved in is right now. */
+export function whereIs(friend: string): { x: number; y: number } | null {
+  const a = agents.find((o) => o.friend === friend);
+  if (!a) return null;
+  say(a, 'HI!', 3);
+  return { x: a.x, y: a.y };
+}
+
+const portraits = new Map<string, string>();
+/** A newcomer's face, as an image. */
+export function portraitURL(friend: string): string {
+  let url = portraits.get(friend);
+  if (!url) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    const c = canvas.getContext('2d')!;
+    c.scale(4, 4);
+    c.translate(24, 94); // head and shoulders
+    drawFigure(c, dress({ dir: 1 } as Agent, friend), { legs: STILL_LEGS, arms: STILL_ARMS, body: STAND_BODY, head: STAND_HEAD });
+    portraits.set(friend, (url = canvas.toDataURL()));
+  }
+  return url;
+}
+
 /** Someone new walks onto the lawn. Null if there's no way into the base. */
-export function addGuest(role: Guest['guest'], stops: string[], look: { coat?: string } = {}): Guest | null {
+export function addGuest(role: Guest['guest'], stops: string[], look: { coat?: string; friend?: string; stand?: number; here?: boolean } = {}): Guest | null {
   const lawn = rooms.get(SURFACE);
   if (!lawn || agents.length === 0) return null;
   const x = lawn.right + ART_CELL * 2; // the open side of the lawn
@@ -620,6 +669,11 @@ export function addGuest(role: Guest['guest'], stops: string[], look: { coat?: s
     coat: look.coat ?? '#c98a4b',
     bubble: null,
   };
+  if (look.friend) dress(g, look.friend);
+  if (look.stand !== undefined) {
+    g.stand = g.tx = look.stand;
+    if (look.here) Object.assign(g, { x: look.stand, mode: 'idle' }); // been waiting a while
+  }
   guests.push(g);
   return g;
 }
@@ -637,6 +691,16 @@ function guestIdle(g: Guest, room: RoomNode): void {
   };
   if (g.leaving) {
     g.gone = true;
+    return;
+  }
+  if (g.guest === 'newcomer') {
+    // waits by the hatch, shuffling and waving
+    const home = g.stand ?? SHAFT_X;
+    if (Math.random() < 0.3) say(g, 'HI!', 2);
+    g.timer = 2.5 + Math.random() * 4;
+    if (Math.abs(g.x - home) > 40) go(home);
+    else if (Math.random() < 0.4) go(home + (Math.random() - 0.5) * 44);
+    else g.dir = Math.random() < 0.75 ? -1 : 1; // mostly looking at the hatch
     return;
   }
   if (g.lost) {
@@ -730,7 +794,8 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
     base = `${mode}/${digSeed}`;
     for (const a of agents) a.load = 0; // another base: those gems were saved with the last one
   }
-  const sig = env.id + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
+  const { friends } = getState();
+  const sig = env.id + '|' + friends.length + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
   if (sig === signature) return;
   signature = sig;
   const before = new Map([...rooms].map(([id, r]) => [id, `${r.left},${r.right},${r.floorY}`]));
@@ -792,16 +857,20 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
       return a;
     }
     bank(a);
-    return spawnAgent(Math.floor(Math.random() * 3));
+    return a.friend ? dress(spawnAgent(1), a.friend) : spawnAgent(Math.floor(Math.random() * 3));
   });
-  // Adventure: only rooms you pay for bring residents (hallways are free!)
-  const homes = mode === 'adventure'
-    ? placements.filter((p) => priceOf(p.defId) > 0).length
-    : [...rooms.values()].filter(isHome).length;
-  const want = forcedCrew ?? Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
-  while (agents.length < want) agents.push(spawnAgent(agents.length));
-  for (const a of agents.slice(want)) bank(a);
-  agents.length = want;
+  // Creative fills up with rooms; Adventure with the people who moved in
+  const homes = [...rooms.values()].filter(isHome).length;
+  const live = mode === 'adventure' ? friends : [];
+  const want = forcedCrew ?? Math.min(MAX_AGENTS, mode === 'adventure' ? crewSize(friends) : Math.max(1, Math.round(homes / 2)));
+  const others = agents.filter((a) => !a.friend);
+  while (others.length < want - live.length) others.push(spawnAgent(others.length));
+  const crew = [
+    ...others.slice(0, Math.max(0, want - live.length)),
+    ...live.map((id) => agents.find((a) => a.friend === id) ?? dress(spawnAgent(1), id)),
+  ].slice(0, want);
+  for (const a of agents) if (!crew.includes(a)) bank(a);
+  agents = crew;
   // one pet per pet store (max 2), each adopted by a resident
   const stores = placements.filter((p) => getDef(p.defId)?.kind === 'petstore').length;
   const petCount = Math.min(2, stores, agents.length);
@@ -1315,6 +1384,8 @@ function drawFigure(c: CanvasRenderingContext2D, a: Agent, pose: Pose): void {
   // outline pass: every part, expanded, in near-black
   c.fillStyle = 'rgba(16,20,26,0.92)';
   for (const [px, py, pw, ph] of [...legs, ...arms, body, head]) c.fillRect(px - 1.6, py - 1.6, pw + 3.2, ph + 3.2);
+  const hair = a.hair ?? (a.spy ? '#14181d' : a.pants);
+  if (a.kit) drawKitBack(c, a.kit, head[1], hair, a.dir);
   // fill pass
   const cloth = a.spy ? '#1c222b' : a.shirt;
   c.fillStyle = a.spy ? '#14181d' : a.pants;
@@ -1337,7 +1408,7 @@ function drawFigure(c: CanvasRenderingContext2D, a: Agent, pose: Pose): void {
   const hy = head[1];
   c.fillStyle = a.skin;
   c.fillRect(...head);
-  c.fillStyle = a.spy ? '#14181d' : a.pants; // hair
+  c.fillStyle = hair;
   c.fillRect(-8, hy, 16, 5);
   c.fillRect(a.dir === 1 ? -8 : 5, hy + 4, 3, 4); // hair falls behind the face
   const look = a.dir === 1 ? 2 : 0;
@@ -1364,6 +1435,7 @@ function drawFigure(c: CanvasRenderingContext2D, a: Agent, pose: Pose): void {
     c.fillRect(-7, hy + 4, 5, 2); // bushy eyebrows
     c.fillRect(2, hy + 4, 5, 2);
   }
+  if (a.kit) drawKitFront(c, a.kit, hy, hair, a.dir, look);
   if (a.guest === 'inspector') drawInspectorKit(c, a, hy);
   if (!a.spy || pose.eyesClosed) {
     c.fillStyle = 'rgba(232,106,90,0.45)';
@@ -1719,13 +1791,13 @@ export function agentCount(): number {
 
 /** Dev probe (?perf): where everyone is, what they're doing, and the graph. */
 export function agentDebug(): {
-  agents: { load: number; haul: string | null; roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
+  agents: { friend: string | null; load: number; haul: string | null; roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
   pets: { owner: number; cat: boolean; pose: string }[];
   guests: object[];
   rooms: { id: string; doors: string[]; hatches: string[] }[];
 } {
   return {
-    agents: agents.map((a) => ({ load: a.load, haul: a.haul ?? null, roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
+    agents: agents.map((a) => ({ friend: a.friend ?? null, load: a.load, haul: a.haul ?? null, roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
     pets: [...pets, ...kennel].map((p) => ({ owner: p.owner, cat: p.cat, pose: p.pose })),
     guests: guests.map((g) => ({ guest: g.guest, roomId: g.roomId, mode: g.mode, stops: g.stops, seen: g.seen, x: Math.round(g.x), y: Math.round(g.y) })),
     rooms: [...rooms.values()].map((r) => ({

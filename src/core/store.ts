@@ -27,6 +27,8 @@ export function initialState(): GameState {
     piles: {},
     lumps: [],
     tools: [],
+    friends: [],
+    wishing: null,
     carrying: 0,
   };
 }

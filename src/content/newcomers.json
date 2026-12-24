@@ -1,0 +1,89 @@
+{
+  "$comment": "Adventure's newcomers (docs/design/adventure.md). Two wait at the hatch at a time, in this order, skipping anyone whose wishes can't be built yet. wishes: three conditions from core/challenges.ts (hasKind, adjacentKinds, floors, treasures, roomKinds, minRooms); all three true at once and they move in for good. brings: room kinds they add to the catalog (give each a price in adventure.json). style: the theme wished-for rooms are pictured in. look: kit is drawn in render/looks.ts. Ids are public (saved). After editing run: npm run validate:content",
+  "newcomers": [
+    {
+      "id": "nana",
+      "name": "Nana Bo",
+      "says": "I bake the best cookies in the world!",
+      "note": "Hums while she bakes, and never says how many cookies is too many.",
+      "style": "cozy",
+      "look": { "shirt": "#c9a5ff", "pants": "#5c2951", "skin": "#e8b088", "hair": "#e9edf2", "kit": "bun" },
+      "wishes": [
+        { "type": "hasKind", "kind": "kitchen" },
+        { "type": "hasKind", "kind": "living" },
+        { "type": "hasKind", "kind": "plantpot" }
+      ],
+      "brings": ["dining", "buffet"]
+    },
+    {
+      "id": "pip",
+      "name": "Pip",
+      "says": "Got any games? I LOVE games!",
+      "note": "Has beaten every game twice. The second time with their eyes shut.",
+      "style": "tech",
+      "look": { "shirt": "#38c7e0", "pants": "#2e3f52", "skin": "#c98a5c", "hair": "#3a2418", "kit": "headphones" },
+      "wishes": [
+        { "type": "hasKind", "kind": "gameroom" },
+        { "type": "hasKind", "kind": "kitchen" },
+        { "type": "hasKind", "kind": "lavalamp" }
+      ],
+      "brings": ["gamingden", "arcade"]
+    },
+    {
+      "id": "finn",
+      "name": "Finn",
+      "says": "Is there somewhere to splash?",
+      "note": "Wears a snorkel everywhere, just in case. Knows every fish by name.",
+      "style": "tech",
+      "look": { "shirt": "#ff8a5c", "pants": "#2c5fa8", "skin": "#8a5a3b", "hair": "#1f1814", "kit": "snorkel" },
+      "wishes": [
+        { "type": "hasKind", "kind": "bathroom" },
+        { "type": "hasKind", "kind": "bedroom", "count": 2 },
+        { "type": "floors", "count": 3 }
+      ],
+      "brings": ["aquarium"]
+    },
+    {
+      "id": "quill",
+      "name": "Professor Quill",
+      "says": "So many books, and nowhere to read!",
+      "note": "Reads three books at once: one for each eye, and one for later.",
+      "style": "realistic",
+      "look": { "shirt": "#4f8a5b", "pants": "#4d3826", "skin": "#ffd9b3", "hair": "#a34a28", "kit": "glasses" },
+      "wishes": [
+        { "type": "hasKind", "kind": "living", "count": 2 },
+        { "type": "hasKind", "kind": "storage" },
+        { "type": "treasures", "count": 1 }
+      ],
+      "brings": ["library", "classroom"]
+    },
+    {
+      "id": "gus",
+      "name": "Gus",
+      "says": "I can smell gems from here!",
+      "note": "Can hear a gem from ten floors up. Finds treasure in their sleep.",
+      "style": "cozy",
+      "look": { "shirt": "#ffd166", "pants": "#3b5b86", "skin": "#e8b088", "hair": "#5a3a22", "kit": "helmet" },
+      "wishes": [
+        { "type": "hasKind", "kind": "gemmine" },
+        { "type": "adjacentKinds", "a": "kitchen", "b": "storage" },
+        { "type": "floors", "count": 5 }
+      ],
+      "brings": ["museum", "closet"]
+    },
+    {
+      "id": "rosie",
+      "name": "Rosie",
+      "says": "My puppy needs lots of rooms to explore!",
+      "note": "Speaks fluent dog, good cat and a little bit of hamster.",
+      "style": "fantasy",
+      "look": { "shirt": "#ff8fdc", "pants": "#3a5f2a", "skin": "#c98a5c", "hair": "#7a2f1d", "kit": "pigtails" },
+      "wishes": [
+        { "type": "roomKinds", "count": 11 },
+        { "type": "minRooms", "count": 16 },
+        { "type": "hasKind", "kind": "sleepingpet" }
+      ],
+      "brings": ["petstore", "chill"]
+    }
+  ]
+}

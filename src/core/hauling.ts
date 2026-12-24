@@ -21,12 +21,13 @@ const value = (p: Pile, carry: number): number => Math.min(p.gems, carry) / (3 +
 /**
  * The pile to fetch, or null to do something fun instead. Most of a load is
  * nearly always worth a trip; a gem or two mostly waits for company, so
- * residents don't spend all day carrying (enjoying rooms is what earns).
+ * residents don't spend all day carrying (enjoying rooms is what earns). In a
+ * new base (`crew` of 3 or fewer) every gem counts, so they wait less.
  */
-export function choosePile(piles: Pile[], carry: number, rand: () => number): string | null {
+export function choosePile(piles: Pile[], carry: number, rand: () => number, crew = Infinity): string | null {
   const best = piles.filter((p) => p.gems > 0).reduce<Pile | null>((b, p) => (!b || value(p, carry) > value(b, carry) ? p : b), null);
   if (!best) return null;
-  const chance = best.gems >= carry * 0.8 ? 0.9 : 0.03 * best.gems;
+  const chance = best.gems >= carry * 0.8 ? 0.9 : (crew <= 3 ? 0.12 : 0.03) * best.gems;
   return rand() < chance ? best.id : null;
 }
 
