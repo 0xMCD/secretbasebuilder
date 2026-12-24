@@ -22,10 +22,10 @@ living base.
 1. Pick an **environment** — one choice that bundles the above-ground structure,
    the weather, and the kind of dirt (e.g. *suburban house / sunny / brown loam*,
    or *research dome / snow / gray stone*).
-2. Browse the **catalog sidebar**: scrollable cards with pixel thumbnails and
-   names. Search, filter by category, sort, and switch the **theme** (tech /
-   fantasy / realistic / cozy / glam) to restyle everything.
-3. **Drag modules** into the dirt. A grid-snapped ghost shows green (valid) or
+2. Pick from the **build bar**: one row of picture tiles along the bottom, with
+   a few tabs. Then choose its size and **theme** (tech / fantasy / realistic /
+   cozy / glam) from big buttons, if you like.
+3. **Tap the dirt** to build it there, or drag it in. A grid-snapped ghost shows green (valid) or
    red (overlap / out of bounds). Adjacent rooms automatically connect with
    doorways so the base reads as one structure.
 4. Pan and zoom around your creation. Toggle the **label overlay** to see every

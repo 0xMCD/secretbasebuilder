@@ -62,7 +62,7 @@ export function Inspector() {
         <div className="inspector-row">
           <span className="inspector-label">Size</span>
           <div className="size-row">
-            {sizes.map((s) => {
+            {sizes.map((s, i) => {
               const id = `${kind.id}_${s.w}x${s.h}`;
               const target = getDef(id)!;
               const fits =
@@ -78,7 +78,7 @@ export function Inspector() {
                   title={!enough ? `Save up ${extra} gems first` : fits ? `Make it ${s.w}×${s.h} cells` : "Doesn't fit here"}
                   onClick={() => resizePlacement(placement.id, id)}
                 >
-                  {sizeLabel(s.w, s.h)}
+                  {sizeLabel(i)}
                   {extra > 0 && fits && <small>💎{extra}</small>}
                 </button>
               );

@@ -28,7 +28,7 @@ src/
   render/                  Canvas renderer, camera, sprite cache
   render/procedural/       Placeholder pixel-art generators (palette + furniture)
   input/                   Pointer handling: pan/zoom/drag-drop/move
-  ui/                      React components (sidebar, top bar, pickers)
+  ui/                      React components (build bar, top bar, pickers)
 ```
 
 ### Layering rule
@@ -266,7 +266,7 @@ inside the visible rect. `core/` never touches audio.
 ### Input (`input/`)
 
 A single pointer controller on the canvas plus custom drag initiation from
-sidebar cards. Gestures: drag empty space / one-finger swipe = pan; mouse
+the build bar's tiles (`ui/BuildBar.tsx`). Gestures: drag empty space / one-finger swipe = pan; mouse
 wheel / trackpad two-finger swipe = pan (shift = sideways); touch pinch and
 trackpad pinch (ctrl+wheel) = zoom to pointer; drag a placed module = move
 it; tap = select (+ tap reaction). ZOOM MODE (`input/zoomMode.ts`, 🔍 in the
@@ -274,15 +274,20 @@ camera stack, per-device, default off) makes the wheel zoom and enables
 double-tap-a-room = glide in. All via Pointer Events + `setPointerCapture`.
 
 Placement has TWO styles and both always work:
-- **Drag** a catalog card (or a recently-used tile) into the base — ghost
-  preview follows the pointer once it travels past an 8px slop.
-- **Tap-tap**: a press released without travel ARMS the card
-  (`input/armed.ts`; tap again or Esc/✕ to disarm). The next canvas tap
+- **Drag** a tile up into the base — ghost preview follows the pointer once it
+  travels past an 8px slop. Swiping along the row scrolls it instead.
+- **Tap-tap**: a tap ARMS the tile (`input/armed.ts`; Esc/✕ to disarm) and the
+  row becomes the picked panel (what to do, sizes, styles). The next canvas tap
   places it, footprint centered on the tapped cell like a drop. A bad spot
   wobbles red and stays armed; a good one disarms. Mouse/pen hovering
   shows the ghost while armed.
-Successful placements from either style feed the persisted recently-used
-row (`secret-base-builder:recent`, UI-only, not in the save file).
+
+Arm on `click`, never on `pointerup`: arming swaps what's under the finger, and
+on touch the click that follows would press whatever is there now. For the same
+reason a drag from the picked panel only disarms once it ends.
+
+The tabs float over the canvas: `frameRect` keeps `TABS_H` clear at the bottom,
+and anything anchored to the bottom of `.canvas-wrap` sits above them.
 
 Camera moves from buttons (zoom ±, fit whole base) and double-tap are
 animated tweens in the renderer (`animateCamera`, log-space zoom, ease-out);

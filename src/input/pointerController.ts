@@ -12,7 +12,7 @@ import { ART_CELL, placementAt } from '../core/grid';
 import { getDef } from '../core/catalog';
 import { getState } from '../core/store';
 import { moveModule, placeModule, select } from '../core/actions';
-import { arm, getArmed, onArmedChange, recordRecent } from './armed';
+import { arm, getArmed, onArmedChange } from './armed';
 import { triggerReaction } from '../render/reactions';
 import { reject } from '../render/juice';
 import { sfx, unlockAudio } from '../audio/sound';
@@ -194,7 +194,6 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
       const placed = cell ? placeModule(a.defId, a.theme, cell[0], cell[1]) : null;
       if (placed) {
         afterPlace(placed);
-        recordRecent(a);
         arm(null);
         setGhost(null);
       } else if (cell) {

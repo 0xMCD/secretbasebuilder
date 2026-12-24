@@ -147,7 +147,7 @@ export function getSpriteBudgeted(def: ModuleDef, themeId: string, variant = 0):
   return getSprite(def, themeId, variant);
 }
 
-// --- sidebar thumbnails (data URLs, cached) ---
+// --- build bar thumbnails (data URLs, cached) ---
 
 const thumbnailCache = new Map<string, string>();
 /** 2× the 60 CSS px the card shows, so thumbnails stay crisp on retina. */

@@ -1,16 +1,17 @@
 /**
- * Custom drag-from-sidebar (HTML5 drag-and-drop doesn't work on touch).
- * A press on a card becomes a DRAG once the pointer travels past a small
+ * Custom drag from the build bar (HTML5 drag-and-drop doesn't work on touch).
+ * A press on a tile becomes a DRAG once the pointer travels past a small
  * slop: a floating thumbnail follows it; over the canvas it becomes a
  * grid-snapped ghost; releasing places the module (centered on the pointer).
- * A press released WITHOUT travelling is a TAP: it arms the card for
- * tap-tap placement instead (input/armed.ts) — both styles always work.
+ * A press released WITHOUT travelling is a TAP, which the tile's own click
+ * handler takes (ui/BuildBar.tsx) to arm it for tap-tap placement. Not on
+ * pointerup: that swaps the row for the picked panel, and on touch the click
+ * that follows would land on whatever size or style is now under the finger.
  *
- * Touch coexistence: cards use `touch-action: pan-y` (pan-x in the phone
- * bottom-sheet), so scrolling the list stays a native browser gesture. When
- * the browser claims the gesture it fires pointercancel — that ABORTS the
- * drag (never places). Only a drag the browser leaves to us (toward the
- * canvas) can place a module.
+ * Touch coexistence: tiles use `touch-action: pan-x`, so swiping along the
+ * row stays a native browser gesture. When the browser claims the gesture it
+ * fires pointercancel — that ABORTS the drag (never places). Only a drag the
+ * browser leaves to us (up toward the canvas) can place a module.
  */
 import type { DefId, ThemeId } from '../core/types';
 import { getDef } from '../core/catalog';
@@ -20,10 +21,14 @@ import { getCamera, setGhost } from '../render/renderer';
 import { getThumbnailURL } from '../render/sprites';
 import { reject } from '../render/juice';
 import { sfx, unlockAudio } from '../audio/sound';
-import { arm, recordRecent, toggleArm } from './armed';
+import { arm } from './armed';
 import { afterPlace } from './autoConnect';
 
 const DRAG_SLOP = 8; // px a press must travel before it's a drag, not a tap
+
+let dragged = false;
+/** Did the last press on a tile turn into a drag? (Then its click isn't a tap.) */
+export const wasDrag = (): boolean => dragged;
 
 export function beginCatalogDrag(
   defId: DefId,
@@ -38,6 +43,7 @@ export function beginCatalogDrag(
   const startX = e.clientX;
   const startY = e.clientY;
   let dragging = false;
+  dragged = false;
 
   // Floating preview that follows the pointer until it's over the canvas.
   const preview = document.createElement('img');
@@ -60,7 +66,7 @@ export function beginCatalogDrag(
     if (!dragging) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_SLOP) return;
       dragging = true;
-      arm(null); // a drag supersedes any armed card
+      dragged = true;
     }
     preview.style.left = `${ev.clientX}px`;
     preview.style.top = `${ev.clientY}px`;
@@ -80,25 +86,21 @@ export function beginCatalogDrag(
     window.removeEventListener('pointercancel', onCancel);
     preview.remove();
     setGhost(null);
+    // A drag supersedes whatever was armed. Not before it ends: disarming takes
+    // the picked tile off the page, and a touch drag ends with its element.
+    if (dragging) arm(null);
   };
 
   const onUp = (ev: PointerEvent) => {
     cleanup();
-    if (!dragging) {
-      // a tap: arm this card for tap-tap placement (tap again to disarm)
-      toggleArm({ defId, theme });
-      sfx.tap();
-      return;
-    }
+    if (!dragging) return;
     const cell = cellFor(ev);
     if (!cell) return;
     // Placing plays its own landing effects (the renderer sees the new room);
     // a drop that doesn't fit wobbles red with a gentle "nope".
     const placed = placeModule(defId, theme, cell[0], cell[1]);
-    if (placed) {
-      afterPlace(placed);
-      recordRecent({ defId, theme });
-    } else {
+    if (placed) afterPlace(placed);
+    else {
       reject(defId, theme, cell[0], cell[1]);
       sfx.invalid();
     }

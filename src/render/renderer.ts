@@ -39,7 +39,7 @@ import { getDog } from '../core/visitors';
 import { drawPuffs, drawRejects, dust, poof, shake, shakeOffset } from './juice';
 import { sfx } from '../audio/sound';
 
-/** A module being placed (from sidebar) or moved (existing placement). */
+/** A module being placed (from the build bar) or moved (existing placement). */
 export interface Ghost {
   defId: DefId;
   theme: ThemeId;
@@ -185,11 +185,14 @@ export function zoomBy(factor: number): void {
   animateCamera(cx, cy, (base?.zoom ?? cam.zoom) * factor);
 }
 
+/** The build bar's tabs float over this much of the bottom (CSS px). */
+const TABS_H = 50;
+
 /** Frame a world rect (art px) with some breathing room. */
 export function frameRect(x: number, y: number, w: number, h: number, pad = 1.25, maxZoom = MAX_ZOOM): void {
   if (viewW === 0 || viewH === 0) return;
-  const zoom = Math.min(maxZoom, viewW / (w * pad), viewH / (h * pad));
-  animateCamera(x + w / 2, y + h / 2, zoom);
+  const zoom = Math.min(maxZoom, viewW / (w * pad), (viewH - TABS_H) / (h * pad));
+  animateCamera(x + w / 2, y + h / 2 + TABS_H / 2 / zoom, zoom);
 }
 
 /** Fit every room (and the hatch on the surface above) on screen. */
@@ -201,7 +204,7 @@ export function showSeam(): void {
   const at = (s: { x: number; y: number }) => [((s.x + 0.5) * ART_CELL - cam.offsetX) * cam.zoom, ((s.y + 0.5) * ART_CELL - cam.offsetY) * cam.zoom];
   const seen = open.some((s) => {
     const [x, y] = at(s);
-    return x > 30 && x < viewW - 70 && y > 60 && y < viewH - 30; // clear of the buttons
+    return x > 30 && x < viewW - 70 && y > 60 && y < viewH - 30 - TABS_H; // clear of the buttons
   });
   if (seen) return;
   const s = open.reduce((a, b) => (Math.abs(b.x - HATCH_COL) < Math.abs(a.x - HATCH_COL) ? b : a));

@@ -17,14 +17,14 @@ import { decodeShare, shareCodeFromHash } from '../persistence/share';
 import { useArmed, useGameState, useNotice } from './hooks';
 import { isMine, openSeams } from '../core/mines';
 import { TopBar } from './TopBar';
-import { Sidebar } from './Sidebar';
+import { BuildBar } from './BuildBar';
 import { StartScreen } from './StartScreen';
 import { OpenBaseDialog, useOpenBase } from './OpenBase';
 import { Inspector } from './Inspector';
 import { DigToast } from './DigToast';
 import { EventCenter } from './Events';
 import { Newcomers } from './Newcomers';
-import { AutoDigToggle, ZoomModeButton } from './CanvasToggles';
+import { ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
 loadLastBase();
@@ -33,13 +33,13 @@ loadLastBase();
 function hintFor(s: GameState): string | null {
   if (s.needsEnvironmentPick) return null;
   if (s.mode === 'creative') {
-    return s.placements.length === 0 ? 'Tap a room card, then tap the glowing spot — or drag it in!' : null;
+    return s.placements.length === 0 ? 'Pick a room below, then tap the glowing spot!' : null;
   }
   const start = startingRooms();
   if (s.placements.length <= start.length) {
     return s.lumps.length < 3 && looseLumps(s).length > 0
       ? '💎 Tap the shiny gems in the dirt!'
-      : 'Tap a glowing room card, then tap the dirt next to the elevator!';
+      : 'Pick a glowing room below, then tap the dirt next to the elevator!';
   }
   const fromLumps = s.lumps.length * LUMP_GEMS;
   const collected = s.earned > worth(start) + fromLumps;
@@ -47,7 +47,7 @@ function hintFor(s: GameState): string | null {
   const rooms = s.placements.filter((p) => priceOf(p.defId) > 0);
   const mine = rooms.some((p) => isMine(getDef(p.defId)!.kind));
   return rooms.length >= 4 && rooms.length <= 6 && !mine && openSeams(s).length > 0 && canAfford(s, 'gemmine_2x1')
-    ? '⛏️ Pick the Gem Mine card to dig on a sparkly seam!'
+    ? '⛏️ Pick the Gem Mine below to dig on a sparkly seam!'
     : null;
 }
 
@@ -121,19 +121,7 @@ export function App() {
       <div className="main">
         <div className="canvas-wrap">
           <canvas ref={canvasRef} className="world" />
-          {armedDef ? (
-            <div className="armed-banner" role="status">
-              <span>
-                {state.mode === 'adventure' && isMine(armedDef.kind) ? 'Tap a sparkly seam' : 'Tap a spot'} to place <b>{armedDef.name}</b>
-              </span>
-              <button className="armed-cancel" onClick={() => arm(null)} aria-label="Stop placing">
-                ✕
-              </button>
-            </div>
-          ) : (
-            hint && <div className="hint">{hint}</div>
-          )}
-          <AutoDigToggle />
+          {!armedDef && hint && <div className="hint">{hint}</div>}
           <div className="cam-controls">
             <ZoomModeButton />
             <button className="cam-btn" onClick={() => zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">
@@ -151,7 +139,7 @@ export function App() {
           <EventCenter key={state.mode} />
           {state.mode === 'adventure' && <Newcomers key={state.digSeed} />}
         </div>
-        <Sidebar key={state.mode} canvasRef={canvasRef} />
+        <BuildBar key={state.mode} canvasRef={canvasRef} />
       </div>
       {state.needsEnvironmentPick && !opening.ask && <StartScreen />}
       {opening.ask && (

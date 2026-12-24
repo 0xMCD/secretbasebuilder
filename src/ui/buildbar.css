@@ -1,0 +1,612 @@
+/* The build bar: tabs, one row of picture tiles, and the "picked" panel that
+ * covers the row while something is being placed. */
+
+.build-bar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  padding: 14px 14px max(10px, env(safe-area-inset-bottom));
+  box-sizing: content-box;
+  height: 104px;
+  background: linear-gradient(180deg, #18212f, #0f151f);
+  border-top: 2px solid #35465c;
+}
+
+/* --- tabs: float over the foot of the base, so they cost it no height --- */
+.build-tabs {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.build-tabs > * {
+  pointer-events: auto;
+}
+.tab-row {
+  display: flex;
+  gap: 5px;
+  margin-right: auto;
+}
+.build-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 46px;
+  padding: 0 15px;
+  background: rgba(19, 26, 37, 0.94);
+  border: 2px solid #35465c;
+  border-bottom: 0;
+  border-radius: 15px 15px 0 0;
+  color: #b9c6d5;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+.build-tab.active {
+  background: #18212f;
+  border-color: #f5c542;
+  color: #fff;
+}
+.tab-icon {
+  font-size: 19px;
+}
+
+.auto-dig {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  margin-bottom: 6px;
+  padding: 0 14px 0 9px;
+  background: rgba(19, 26, 37, 0.94);
+  border: 2px solid #4a5a6e;
+  border-radius: 999px;
+  color: #c9d3de;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.auto-dig b {
+  color: #9aa5b1;
+}
+.auto-dig.on {
+  border-color: #38e1ff88;
+  color: #e8eef5;
+}
+.auto-dig.on b {
+  color: #7ff0ff;
+}
+.toggle-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #3a4656;
+  transition: background 0.15s;
+  flex: none;
+}
+.auto-dig.on .toggle-track {
+  background: #1fa9c4;
+}
+.toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e8eef5;
+  transition: transform 0.15s;
+}
+.auto-dig.on .toggle-knob {
+  transform: translateX(14px);
+}
+
+/* --- the row --- */
+.tile-row {
+  display: flex;
+  gap: 11px;
+  margin: -14px -14px 0;
+  padding: 14px 14px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tile-row::-webkit-scrollbar {
+  display: none;
+}
+.build-bar.picking .tile-row {
+  visibility: hidden;
+}
+.tile {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 116px;
+  height: 104px;
+  padding: 8px 6px 4px;
+  background: #1a2330;
+  border: 2px solid #3a4b61;
+  border-radius: 16px;
+  color: inherit;
+  cursor: grab;
+  font: inherit;
+  /* swipe along the row to scroll it; pull up to drag the room out */
+  touch-action: pan-x;
+}
+.tile-pic {
+  display: grid;
+  place-items: center;
+  height: 48px;
+}
+.tile-pic img {
+  display: block;
+  max-width: 100px;
+  max-height: 48px;
+  border-radius: 5px;
+  pointer-events: none;
+}
+.tile-name {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+}
+.tile-price {
+  position: absolute;
+  top: -10px;
+  right: -7px;
+  padding: 2px 8px;
+  background: #1a2330;
+  border: 2px solid #3a4b61;
+  border-radius: 999px;
+  color: #c9f6ff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.tile-price.free {
+  color: #b9c6d5;
+  font-size: 12px;
+}
+.tile-new {
+  position: absolute;
+  top: -10px;
+  left: -6px;
+  padding: 3px 8px;
+  background: #ffd166;
+  border-radius: 999px;
+  color: #2a2115;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+/* Adventure: fills up like a jar as you save, then glows when it's enough */
+.tile.saving {
+  background: linear-gradient(to top, #17485a var(--full), #1a2330 var(--full));
+}
+.tile.saving .tile-pic {
+  opacity: 0.6;
+}
+.tile.ready {
+  background: #1a3a48;
+  border-color: #4fdcf5;
+  box-shadow: 0 0 10px rgba(79, 220, 245, 0.3);
+}
+.tile.ready .tile-price {
+  background: #103848;
+  border-color: #4fdcf5;
+}
+.tile.nudge {
+  animation: nudge 0.3s ease-in-out;
+}
+.tile.nudge .tile-name {
+  color: #9af0ff;
+}
+@media (hover: hover) {
+  .tile:hover {
+    border-color: #ffd166;
+  }
+}
+.tile-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 104px;
+  border: 2px dashed #3a4b61;
+  border-radius: 16px;
+  color: #a9b8c9;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* for a mouse; fingers swipe */
+.row-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 58px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, #121926 55%);
+  color: #ffd166;
+  cursor: pointer;
+  font: inherit;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+}
+.row-arrow.right {
+  right: 0;
+  text-align: right;
+  padding-right: 12px;
+}
+.row-arrow.left {
+  left: 0;
+  background: linear-gradient(270deg, transparent, #121926 55%);
+  text-align: left;
+  padding-left: 12px;
+}
+@media (hover: none) {
+  .row-arrow {
+    display: none;
+  }
+}
+
+/* --- something is picked --- */
+.picked {
+  position: absolute;
+  inset: 0 0 env(safe-area-inset-bottom);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+}
+.picked-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 92px;
+  padding: 6px;
+  background: #4a3d1c;
+  border: 2px solid #ffd166;
+  border-radius: 16px;
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.45);
+  cursor: grab;
+  touch-action: none;
+}
+.picked-pic img {
+  max-width: 100%;
+  max-height: 72px;
+  border-radius: 5px;
+  pointer-events: none;
+}
+.picked-say {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 250px;
+  min-width: 0;
+}
+.picked-say b {
+  color: #ffe7a8;
+  font-size: 16px;
+}
+.picked-say span {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.picked-choices {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.pick-sizes,
+.pick-styles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pick-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 62px;
+  height: 66px;
+  padding: 4px 7px;
+  background: #1a2330;
+  border: 2px solid #3f5068;
+  border-radius: 14px;
+  color: #d9f7ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+}
+.pick-size.active {
+  background: #4a3d1c;
+  border-color: #ffd166;
+}
+.pick-size.dear {
+  opacity: 0.5;
+}
+/* how big it is, in squares of dirt */
+.size-shape {
+  display: grid;
+  gap: 2px;
+}
+.size-shape i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #8fb4d6;
+}
+.pick-size.active .size-shape i {
+  background: #ffd166;
+}
+.pick-styles .theme-dot {
+  width: 42px;
+  height: 42px;
+}
+.picked-cancel {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  margin-left: auto;
+  background: #2b3849;
+  border: 2px solid #4a5a6e;
+  border-radius: 15px;
+  color: #e8eef5;
+  cursor: pointer;
+  font: inherit;
+  font-size: 20px;
+}
+
+@media (max-width: 1000px) {
+  .build-tab {
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .picked {
+    gap: 12px;
+  }
+  .picked-choices {
+    gap: 12px;
+  }
+  .picked-say span {
+    font-size: 17px;
+  }
+}
+
+/* --- phones --- */
+@media (max-width: 760px) {
+  .build-bar {
+    height: 92px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .build-tabs {
+    left: 8px;
+    right: 8px;
+  }
+  .tab-row {
+    gap: 4px;
+  }
+  .build-tab {
+    justify-content: center;
+    width: 46px;
+    height: 44px;
+    padding: 0;
+  }
+  .tab-name,
+  .toggle-name {
+    display: none;
+  }
+  .auto-dig {
+    gap: 5px;
+    padding: 0 9px 0 6px;
+  }
+  /* the tabs need the width: the switch's colour says on or off */
+  .auto-dig b {
+    display: none;
+  }
+  .tile-row {
+    gap: 10px;
+    margin-left: -10px;
+    margin-right: -10px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .tile,
+  .tile-more {
+    width: 98px;
+    height: 92px;
+  }
+  .tile-pic {
+    height: 40px;
+  }
+  .tile-pic img {
+    max-width: 84px;
+    max-height: 40px;
+  }
+  .tile-name {
+    font-size: 12px;
+  }
+
+  /* two rows: what to do, then how you'd like it */
+  .picked {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 7px 10px;
+    padding: 0 10px;
+  }
+  .picked-pic {
+    width: 60px;
+    height: 44px;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .picked-pic img {
+    max-height: 34px;
+  }
+  .picked-say {
+    flex: 1;
+    width: auto;
+    gap: 0;
+  }
+  .picked-say b {
+    font-size: 13px;
+  }
+  .picked-say span {
+    font-size: 16px;
+  }
+  .picked-cancel {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .picked-choices {
+    order: 3;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+  .pick-sizes,
+  .pick-styles {
+    gap: 5px;
+  }
+  .pick-size {
+    min-width: 43px;
+    height: 48px;
+    gap: 3px;
+    padding: 2px 3px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  .size-shape i {
+    width: 6px;
+    height: 6px;
+  }
+  .pick-styles .theme-dot {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* the smallest phones */
+@media (max-width: 360px) {
+  .build-tab {
+    width: 39px;
+  }
+  .auto-dig {
+    font-size: 18px;
+    padding: 0 9px;
+  }
+  .toggle-track {
+    display: none;
+  }
+  .auto-dig:not(.on) {
+    filter: grayscale(1);
+  }
+  .picked-choices,
+  .pick-sizes,
+  .pick-styles {
+    gap: 3px;
+  }
+  .pick-size {
+    min-width: 36px;
+  }
+  .pick-styles .theme-dot {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* a phone on its side: barely any height, so names go and pictures stay */
+@media (max-height: 520px) {
+  .build-bar {
+    height: 60px;
+    padding-top: 12px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .tab-name {
+    display: none;
+  }
+  .build-tab {
+    height: 40px;
+  }
+  .tile-row {
+    margin-top: -12px;
+    padding-top: 12px;
+  }
+  .tile,
+  .tile-more {
+    width: 98px;
+    height: 58px;
+    padding: 4px;
+  }
+  .tile-more {
+    font-size: 12px;
+  }
+  .tile:not(.nudge) .tile-name,
+  .tile.nudge .tile-pic {
+    display: none;
+  }
+  .picked {
+    flex-wrap: nowrap;
+  }
+  .picked-pic {
+    width: 76px;
+    height: 56px;
+  }
+  .picked-pic img {
+    max-height: 44px;
+  }
+  .picked-say {
+    flex: 1;
+    width: auto;
+  }
+  .picked-say span {
+    font-size: 15px;
+  }
+  .picked-choices {
+    order: 0;
+    width: auto;
+  }
+  .pick-size {
+    min-width: 42px;
+    height: 50px;
+    font-size: 12px;
+  }
+  .size-shape i {
+    width: 6px;
+    height: 6px;
+  }
+  .pick-styles .theme-dot {
+    width: 32px;
+    height: 32px;
+  }
+  .picked-cancel {
+    width: 44px;
+    height: 44px;
+  }
+}

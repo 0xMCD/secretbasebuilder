@@ -15,7 +15,7 @@
       "statement": "The core joy is the sheer variety of modules and styles. Breadth of catalog > depth of mechanics.",
       "implications": [
         "Adding a new module or style variant must require zero engine code changes — content is data.",
-        "The sidebar catalog must stay browsable at 100+ entries (scroll, filter, sort)."
+        "The catalog must stay easy to browse as it grows (tabs, one row, pictures first)."
       ]
     },
     {
@@ -97,7 +97,7 @@
     "themes": {
       "sourceFile": "src/content/themes.json",
       "contract": "Exactly the style axis. Every module def gets one sprite per theme. v1 themes: tech, fantasy, realistic, cozy, glam. Each theme declares a pixel-art palette consumed by the procedural sprite generator — but THEMES ARE CONSTRUCTION, NOT TINT: the room shell differs per theme (riveted metal + treadplate / stone blocks + plank floors / concrete + I-beams / wallpaper + wainscot / tufted velvet + checkerboard marble), themeFlavor() stamps signature props (cable trays / torches + banners / pipes + hazard signs / string lights / chandeliers + sparkles), and key furniture switches construction per theme (tech sleep pod vs fantasy four-poster vs cozy patchwork quilt bed, etc.). See src/render/procedural/kit.ts and moduleSprite.ts.",
-      "selection": "Player picks a theme per placement (a theme selector in the sidebar filters/styles the catalog). Mixed-theme bases are allowed and encouraged."
+      "selection": "Player picks a theme per placement (colour dots, once a room is picked). Mixed-theme bases are allowed and encouraged."
     },
     "environments": {
       "sourceFile": "src/content/environments.json",
@@ -142,7 +142,7 @@
     "decorLayer": {
       "rule": "Kinds with layer:'decor' are 1×1 PROPS, not rooms: transparent-background sprites that must sit fully INSIDE a room, collide only with other decor, draw on top of rooms, take no seams, and are ignored by room collision (rooms slide under them). Same Placement shape, same save format — purely additive. Selection prefers decor over the room beneath.",
       "sizing": "Props come in varied believable sizes via DECOR_META in roomsDecor.ts: each kind declares a scale (0.48–0.95) and an anchor ('floor' props shrink toward the floor, 'ceiling' props stay pinned up top). A lava lamp is NOT the size of a fridge.",
-      "catalogUI": "Decor always sorts AFTER rooms in the sidebar under a '🪴 Decorations · go inside rooms' divider, with dashed green card styling so props read as a different kind of thing.",
+      "catalogUI": "Decor has its own 🪴 tab in the build bar, and picking a prop says 'Now tap inside a room!'.",
       "extensibility": "Add a decor kind = modules.json entry with layer:'decor' + painter + DECOR_META entry in render/procedural/roomsDecor.ts + register in furniture.ts."
     },
     "dayNight": {
@@ -173,14 +173,16 @@
   },
   "uiLayout": {
     "canvas": "Fills the viewport behind everything; owns pan/zoom/placement input.",
-    "sidebar": {
-      "position": "right on desktop; bottom sheet with horizontally scrolling cards on phones (max-width 760px)",
-      "contents": "ONE card per module KIND (not per size — keeps the list short). Each card: live thumbnail, name, rarity, and TWO compact dropdowns side by side — STYLE (5 themes; thumbnail restyles live; the select's underline is painted in the theme accent) and SIZE ('S · 1×1' … tiers). Native selects keep cards slim and get free full-screen pickers on touch. Flow: pick size + style → drag in. Cards start on varied styles to show off the mix. Default sort: alphabetical.",
-      "controls": ["text search", "category filter", "sort (A→Z default | size | category)", "per-card style + size dropdowns"]
+    "buildBar": {
+      "position": "one row of picture tiles along the bottom, on every device; the base gets everything above it. Tabs and the auto-dig switch float over the foot of the base.",
+      "contents": "ONE tile per module KIND: picture, name, and in Adventure its price (fills up like a jar as you save, glows when it's enough). Nothing else: no search, sort, rarity or recents. Always the smallest size; kinds start on varied styles to show off the mix, and a style you choose sticks to that kind.",
+      "tabs": { "adventure": ["Rooms", "Halls", "Decor"], "creative": ["Home", "Fun", "Sports", "Secret", "Halls", "Decor"] },
+      "order": "Adventure: rooms a newcomer just brought first, then cheapest first (the wheelbarrow sits at its price). Creative: alphabetical.",
+      "picked": "Tapping a tile swaps the row for the picked panel: what to do next in big words, sizes as little squares of dirt (with prices), styles as colour dots, and a way out. Any room takes at most three taps: tab, tile, spot."
     },
     "topBar": ["base name (editable)", "environment switcher", "label-overlay toggle", "undo/redo", "photo export (PNG cropped to the built area + title banner — render/snapshot.ts)", "export/import", "clear base (confirm)"],
     "touchTargets": "Phones and tablets are first-class. Every interactive control (buttons, chips, flipper arrows, selects) is at least 42px tall/wide; style dots ≥32px. Pointer Events only, no hover-dependent functionality.",
-    "touchScrollVsDrag": "Catalog cards use touch-action pan-y (pan-x in the phone bottom sheet) so list scrolling stays a native browser gesture; a browser-claimed gesture fires pointercancel which ABORTS the card drag (never places). Only pointer movement the browser leaves to the app can place modules."
+    "touchScrollVsDrag": "Build bar tiles use touch-action pan-x so swiping along the row stays a native browser gesture; a browser-claimed gesture fires pointercancel which ABORTS the tile drag (never places). Only pointer movement the browser leaves to the app can place modules."
   },
   "outOfScopeV1": [
     "Animated module interiors (hook: sprite pipeline returns static frames now; a frames[] extension is reserved in the sprite cache API)",

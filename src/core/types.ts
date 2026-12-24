@@ -116,7 +116,7 @@ export interface GameState {
   placements: Placement[];
   /** UI: label overlay toggle. */
   overlayOn: boolean;
-  /** UI: theme currently selected in the sidebar (styles new placements + thumbnails). */
+  /** UI: theme currently selected in the catalog (styles new placements + thumbnails). */
   activeTheme: ThemeId;
   /** UI: id of the selected placement, if any. */
   selectedId: string | null;

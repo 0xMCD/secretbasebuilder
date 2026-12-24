@@ -88,7 +88,7 @@ function SmallCard({ card, onClose }: { card: EventCard; onClose: () => void }) 
         </div>
         <div className="book-fact">
           {card.type === 'gift'
-            ? `Tap inside a room to put it there.${card.fresh ? ' It lives in your Decor list now, too.' : ''}`
+            ? `Tap inside a room to put it there.${card.fresh ? ' It lives in your Decor tab now, too.' : ''}`
             : `${card.note} Visit any time at the pet store.`}
         </div>
       </div>

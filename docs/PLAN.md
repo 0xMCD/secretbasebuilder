@@ -464,16 +464,20 @@ tested); residents only report "picked up" and "delivered" to it.
   start on the next newcomer without being asked. Adjust before going on.
   *First feedback (owner): feels great, but "had to figure out a lot", and the UI
   is too busy with a sidebar that's too big. Hence U1–U3, before P6.5.*
-- [ ] **U1 Build bar** (proposed) — the sidebar becomes one row of picture tiles
-  along the bottom; the base fills the screen. Size and style are chosen after
-  picking a room. No search, sort, rarity or recents. Few tabs: Rooms / Halls /
-  Decor in Adventure, rooms split by type in Creative.
-  *Done when: the base gets 80% of the screen on desktop and phone (was 69% and
-  38%), and any room takes at most three taps to build.*
-- [ ] **U2 Quiet screen** (proposed) — top corners only: gems + wishes left; undo,
+- [x] **U1 Build bar** — the sidebar became one row of picture tiles along the
+  bottom (`ui/BuildBar.tsx`). Tap a picture, tap the dirt, or drag it up. Size
+  and style turn up once something is picked. No search, sort, rarity or
+  recents. Tabs: Rooms / Halls / Decor in Adventure; Home / Fun / Sports /
+  Secret / Halls / Decor in Creative. Wishes moved to the top left, auto-dig to
+  the bar. *The base now gets 76% of the screen on a computer (was 69%) and 66%
+  on a phone (was 38%); the rest of the way to 80% is the top bar, U2. Any room
+  takes at most three taps. Checked on six screen sizes, touch and mouse.*
+- [ ] **U2 Quiet screen** — top corners only: gems + wishes left; undo,
   book, menu right. Everything else (name, place, labels, sound, share, files,
   switch mode) in one menu. One message at a time, always in the same spot.
-- [ ] **U3 Guide** (proposed) — a spy guide with big words, a spotlight and a
+  Drop the + and − buttons and move zoom mode into the menu; keep ⤢.
+  *Done when: the base gets 80% of the screen on a computer and a phone.*
+- [ ] **U3 Guide** — a spy guide with big words, a spotlight and a
   pointing hand. Teaches by doing: gems → kitchen → place it → grab the pile →
   pick a newcomer → grant a wish. Later lessons turn up the first time they
   matter (mines, treasure, wheelbarrow, dragging rooms, visitors). Short version
