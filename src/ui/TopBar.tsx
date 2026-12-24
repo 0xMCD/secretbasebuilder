@@ -60,7 +60,7 @@ export function TopBar({ onOpen }: { onOpen: (save: SaveFile) => void }) {
 
   const onShare = async () => {
     // Progress is earned, not shared — strip it from the code. Links always open in Creative.
-    const url = shareUrl(await encodeShare({ ...serialize(getState()), mode: 'creative', completedChallenges: [], treasures: [], dogs: [], gifts: [], earned: 0, piles: {}, lumps: [] }));
+    const url = shareUrl(await encodeShare({ ...serialize(getState()), mode: 'creative', completedChallenges: [], treasures: [], dogs: [], gifts: [], earned: 0, piles: {}, lumps: [], tools: [] }));
     setShareLink(url);
     try {
       await navigator.clipboard.writeText(url);

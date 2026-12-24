@@ -99,7 +99,7 @@ interface RoomBox {
  * placements to add (hallway runs + ladder/elevator stacks), or null if there
  * is no route within `maxCells`. Returns [] if it's already reachable.
  */
-export function planConnection(placements: Placement[], targetId: string, maxCells = Infinity): PlannedPiece[] | null {
+export function planConnection(placements: Placement[], targetId: string, maxCells = Infinity, avoid: { x: number; y: number }[] = []): PlannedPiece[] | null {
   const rooms = withCore(placements).filter(isRoom);
   const target = rooms.find((p) => p.id === targetId);
   const anchor = anchorRoom(rooms);
@@ -123,7 +123,7 @@ export function planConnection(placements: Placement[], targetId: string, maxCel
   }
   const inside = (x: number, y: number) => x >= 0 && x < COLS && y >= GROUND_ROW && y < ROWS;
   // nothing can be built in the hatch column: the core shaft owns it
-  const empty = (x: number, y: number) => inside(x, y) && x !== HATCH_COL && occ[y * COLS + x] === null;
+  const empty = (x: number, y: number) => inside(x, y) && x !== HATCH_COL && occ[y * COLS + x] === null && !avoid.some((a) => a.x === x && a.y === y);
   const roomAt = (x: number, y: number) => (inside(x, y) ? occ[y * COLS + x] : null);
 
   /** Cheapest way a new piece of type t at (x,y) opens onto component `c`:

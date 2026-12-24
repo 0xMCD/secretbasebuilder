@@ -1012,6 +1012,26 @@ canvas.world {
   }
 }
 
+.card-tool {
+  align-items: center;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  text-align: left;
+}
+
+.card-tool .card-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-tool .card-meta {
+  max-width: none;
+  white-space: normal;
+}
+
 .price {
   color: #9af0ff;
   font-size: 14px;
@@ -1764,5 +1784,10 @@ canvas.world {
     transform: none;
     animation: none;
     padding: 8px 14px;
+  }
+  .card-tool {
+    align-items: flex-start;
+    flex-direction: row;
+    justify-content: flex-start;
   }
 }

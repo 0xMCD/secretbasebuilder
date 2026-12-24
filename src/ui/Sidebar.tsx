@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { isAvailable } from '../core/adventure';
-import { canAfford, gems, priceOf } from '../core/economy';
+import { buyTool } from '../core/actions';
+import { canAfford, gems, priceOf, TOOLS } from '../core/economy';
+import { sizeAllowed } from '../core/mines';
 import { CATEGORIES, KINDS, THEMES, getDef } from '../core/catalog';
 import type { KindDef } from '../core/types';
 import { beginCatalogDrag } from '../input/catalogDrag';
+import { barrowURL } from '../render/gems';
 import { getThumbnailURL } from '../render/sprites';
 import { sfx } from '../audio/sound';
 import { sizeLabel } from './format';
@@ -152,6 +155,9 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
         </div>
       )}
       <div className="card-list">
+        {mode === 'adventure' && !state.tools.includes('wheelbarrow') && !search && (category === 'all' || category === 'utility') && (
+          <BarrowCard have={have} />
+        )}
         {kinds.map((kind, i) => (
           <div key={kind.id} className="card-slot">
             {kind.layer === 'decor' && kinds[i - 1]?.layer !== 'decor' && (
@@ -159,6 +165,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
             )}
             <KindCard
               kind={kind}
+              sizes={kind.sizes.filter((s) => sizeAllowed(`${kind.id}_${s.w}x${s.h}`, mode))}
               themeId={styleChoice[kind.id] ?? THEMES[i % THEMES.length].id}
               defId={sizeChoice[kind.id] ?? `${kind.id}_${kind.sizes[0].w}x${kind.sizes[0].h}`}
               onChooseStyle={(themeId) => setStyleChoice((s) => ({ ...s, [kind.id]: themeId }))}
@@ -181,6 +188,7 @@ export function Sidebar({ canvasRef }: { canvasRef: RefObject<HTMLCanvasElement>
 
 function KindCard({
   kind,
+  sizes,
   themeId,
   defId,
   onChooseStyle,
@@ -195,6 +203,7 @@ function KindCard({
   armedDefId?: string;
   armedTheme?: string;
   kind: KindDef;
+  sizes: KindDef['sizes'];
   themeId: string;
   defId: string;
   onChooseStyle: (themeId: string) => void;
@@ -262,10 +271,10 @@ function KindCard({
           value={defId}
           onChange={(e) => onChooseSize(e.target.value)}
           onPointerDown={stop}
-          disabled={kind.sizes.length < 2}
+          disabled={sizes.length < 2}
           aria-label="Size"
         >
-          {kind.sizes.map((s) => {
+          {sizes.map((s) => {
             const id = `${kind.id}_${s.w}x${s.h}`;
             return (
               <option key={id} value={id}>
@@ -276,6 +285,38 @@ function KindCard({
         </select>
       </div>
     </div>
+  );
+}
+
+/** A tool, not a room: tap to buy it, once. */
+function BarrowCard({ have }: { have: number }) {
+  const { price } = TOOLS.wheelbarrow;
+  const missing = Math.max(0, price - have);
+  const [nudge, setNudge] = useState(false);
+  useEffect(() => {
+    if (!nudge) return;
+    const timer = setTimeout(() => setNudge(false), 2200);
+    return () => clearTimeout(timer);
+  }, [nudge]);
+  return (
+    <button
+      className={`card card-tool ${missing > 0 ? 'saving' : 'ready'}${nudge && missing > 0 ? ' nudge' : ''}`}
+      style={{ ['--full' as string]: `${Math.round(Math.min(1, have / price) * 100)}%` }}
+      onClick={() => {
+        if (buyTool('wheelbarrow')) sfx.gems(9);
+        else {
+          sfx.invalid();
+          setNudge(true);
+        }
+      }}
+    >
+      <img className="card-thumb" src={barrowURL()} alt="" draggable={false} />
+      <span className="card-info">
+        <span className="card-name">Wheelbarrow</span>
+        <span className="price">💎 {price}</span>
+        <span className="card-meta">{nudge && missing > 0 ? `Save up ${missing} more!` : 'Everyone carries twice as much'}</span>
+      </span>
+    </button>
   );
 }
 

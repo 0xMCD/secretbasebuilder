@@ -20,6 +20,10 @@ const CAB_INSET = 40; // between the shaft's rails
 const MAX_SPEED = 640;
 const DOOR_SPEED = 4;
 const HOLD = 0.6;
+/** Tall shafts get an express car (up to twice as quick from 6 to 16 floors)… */
+const express = (car: Car): number => 1 + Math.min(1, Math.max(0, (car.shaft.bottom - car.shaft.top - 6) / 10));
+/** …and a car with people waiting doesn't dawdle at each stop. */
+const hurry = (car: Car): number => (car.queue.length >= 2 ? 1.8 : 1);
 
 interface Car {
   key: string;
@@ -140,7 +144,7 @@ export function updateElevators(dt: number): void {
         const target = pool.reduce((b, q) => (Math.abs(q - car.y) < Math.abs(b - car.y) ? q : b));
         car.dir = Math.sign(target - car.y);
         const dist = target - car.y;
-        const speed = Math.min(MAX_SPEED, 110 + Math.abs(dist) * 4); // ease into stops
+        const speed = Math.min(MAX_SPEED, 110 + Math.abs(dist) * 4) * express(car); // ease into stops
         const step = Math.sign(dist) * Math.min(Math.abs(dist), speed * dt);
         car.y += step;
         if (near(car.y, target)) {
@@ -151,10 +155,10 @@ export function updateElevators(dt: number): void {
         break;
       }
       case 'opening':
-        car.doors = Math.min(1, car.doors + DOOR_SPEED * dt);
+        car.doors = Math.min(1, car.doors + DOOR_SPEED * hurry(car) * dt);
         if (car.doors >= 1) {
           car.state = 'holding';
-          car.hold = HOLD;
+          car.hold = HOLD / hurry(car);
         }
         break;
       case 'holding':
@@ -162,7 +166,7 @@ export function updateElevators(dt: number): void {
         if (car.hold <= 0) car.state = 'closing';
         break;
       case 'closing':
-        car.doors = Math.max(0, car.doors - DOOR_SPEED * dt);
+        car.doors = Math.max(0, car.doors - DOOR_SPEED * hurry(car) * dt);
         if (car.doors <= 0) {
           // drop stops for the floor we're already on
           car.queue = car.queue.filter((q) => !near(q, car.y));

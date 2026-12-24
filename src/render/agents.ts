@@ -24,8 +24,10 @@ import { flood, isPole, passages, poleNode, POLE_KIND } from '../core/passages';
 import { getDef } from '../core/catalog';
 import type { EnvironmentDef, Placement } from '../core/types';
 import { getState } from '../core/store';
-import { leaveGems } from '../core/actions';
-import { dropGem } from './gems';
+import { deliverGems, leaveGems, takeGems } from '../core/actions';
+import { carryLoad, paysPerVisit, priceOf } from '../core/economy';
+import { choosePile, nearestVault } from '../core/hauling';
+import { drawBarrow, drawGem, dropGem, pileSpot, toPurse } from './gems';
 import { SURFACE_FLOOR_Y, structureDoorX } from './environment';
 import { SHAFT_X } from './entrance';
 import { sfx } from '../audio/sound';
@@ -116,6 +118,9 @@ interface Agent {
   shirt: string;
   pants: string;
   skin: string;
+  /** Gems in hand, and the carrying errand they're on (Adventure). */
+  load: number;
+  haul?: 'fetch' | 'deliver' | null;
   /** A brand-new room they're off to try out. */
   trying?: string | null;
   bubble?: { text: string; until: number } | null;
@@ -152,6 +157,13 @@ const SKINS = ['#ffd9b3', '#e8b088', '#c98a5c', '#8a5a3b'];
 let rooms = new Map<string, RoomNode>();
 let agents: Agent[] = [];
 let signature = '';
+let base = '';
+let forcedCrew: number | null = null;
+/** Dev (?perf): try a base with this many residents. */
+export function forceCrew(n: number | null): void {
+  forcedCrew = n;
+  signature = '';
+}
 let partyUntil = 0;
 /** Undirected room links (doors + hatches) for errand routing. */
 let links = new Map<string, string[]>();
@@ -356,15 +368,90 @@ function pickUnseen(a: Agent, room: RoomNode): boolean {
   return true;
 }
 
+// --- carrying gems (Adventure) ---
+
+const vaults = (): string[] => [...rooms.values()].filter((r) => r.place && r.kind === 'vault').map((r) => r.id);
+
+/** Gems in hand go in the vault: up to the purse they fly. */
+function bank(a: Agent): number {
+  const n = deliverGems(a.load);
+  a.load = 0;
+  return n;
+}
+
+/** Start (or carry on) a carrying errand from here? Sets the goal. */
+function planHaul(a: Agent, room: RoomNode, bedtime: boolean): boolean {
+  const { mode, piles, tools } = getState();
+  if (mode !== 'adventure' || a.trying) return false;
+  if (a.load > 0) {
+    if (a.haul === 'deliver' && a.goal) return true;
+    const to = nearestVault(links, room.id, vaults(), enterCost);
+    if (!to) {
+      bank(a); // the vault got cut off meanwhile: never leave anyone stuck with a load
+      return false;
+    }
+    a.goal = to.id;
+    a.haul = 'deliver';
+    return true;
+  }
+  if (a.haul === 'fetch' && a.goal && (piles[a.goal] ?? 0) > 0) return true;
+  if (a.haul) a.haul = a.goal = null; // somebody else got there first
+  if (a.goal) return false;
+  if (bedtime && [...rooms.values()].some((r) => r.kind === 'bedroom' && freeSlots(r, 'sleep') > 0)) return false;
+  const carry = carryLoad(tools);
+  const reach = hopsFrom(links, room.id, enterCost);
+  const all = vaults();
+  const options = Object.entries(piles).flatMap(([id, n]) => {
+    const there = reach.get(id);
+    const home = there === undefined ? null : nearestVault(links, id, all, enterCost);
+    if (there === undefined || !home) return [];
+    const coming = agents.filter((o) => o !== a && o.haul === 'fetch' && o.goal === id).length;
+    return [{ id, gems: Math.max(0, n - coming * carry), there, home: home.cost }];
+  });
+  const id = choosePile(options, carry, Math.random);
+  if (!id) return false;
+  a.goal = id;
+  a.haul = 'fetch';
+  return true;
+}
+
+/** At the pile, or at the vault: walk up to it. */
+function startHaul(a: Agent, room: RoomNode): boolean {
+  if (!room.place) return false;
+  a.tx = Math.min(room.right, Math.max(room.left, pileSpot(room.place).x + (Math.random() * 50 - 25)));
+  a.restY = room.floorY;
+  a.face = a.dir;
+  a.act = 'use';
+  a.pendingAct = true;
+  return true;
+}
+
+function finishHaul(a: Agent, room: RoomNode, audible: boolean): void {
+  if (a.haul === 'fetch') {
+    a.load = takeGems(room.id, carryLoad(getState().tools));
+  } else {
+    const n = bank(a);
+    if (n > 0) toPurse(n, a.x, a.y - 70);
+    if (audible && n > 0) sfx.gemsIn();
+  }
+  a.haul = null;
+}
+
 /** Pick the next errand from where the resident stands. */
 function pickGoal(a: Agent, room: RoomNode, bedtime: boolean): void {
   a.goal = null; // don't count ourselves as already headed somewhere
+  const { mode, placements } = getState();
+  const adventure = mode === 'adventure';
   const cands: Candidate[] = [];
   for (const [id, hops] of hopsFrom(links, room.id, enterCost)) {
     const r = rooms.get(id);
     const ka = r?.place && KIND_ACTIVITY[r.kind];
     if (!r || !ka) continue;
-    cands.push({ id, kind: r.kind, hops, free: freeSlots(r, ka.act) });
+    const free = freeSlots(r, ka.act);
+    // Adventure: rooms that pay nothing (vaults, mines) are a rare stroll
+    const dull = adventure && paysPerVisit(placements, r.place!) === 0;
+    if (dull && Math.random() < 0.7) continue;
+    cands.push({ id, kind: r.kind, hops, free });
   }
   // no free bed at bedtime? stay up a while longer (night owl)
   const pick = chooseDestination(cands, bedtime, Math.random) ?? (bedtime ? chooseDestination(cands, false, Math.random) : null);
@@ -436,6 +523,10 @@ function startActivity(a: Agent, room: RoomNode): boolean {
 function beginAct(a: Agent, room: RoomNode): void {
   a.mode = 'act';
   a.dir = a.face;
+  if (a.haul) {
+    a.timer = 0.7; // scoop them up / tip them in
+    return;
+  }
   a.timer = a.act === 'sleep' ? Infinity : activityTime(room.kind, Math.random);
   if (a.act === 'play') a.tx = a.spanL + Math.random() * (a.spanR - a.spanL);
   if (isGuest(a)) {
@@ -454,6 +545,7 @@ function endAct(a: Agent): void {
   a.claim = null;
   a.goal = null;
   a.act = null;
+  a.haul = null;
   a.pendingAct = false;
   a.mode = 'idle';
   a.timer = 0.3 + Math.random() * 1.2;
@@ -470,6 +562,7 @@ function spawnAgent(seedIndex: number): Agent {
     y: room.floorY,
     tx: 0,
     mode: 'idle',
+    load: 0,
     pendingDoor: null,
     pendingHouse: false,
     pendingHatch: null,
@@ -632,6 +725,11 @@ function updateKennel(coats: string[], dt: number): void {
 
 /** Rebuilds the graph when the base changes; keeps surviving agents in place. */
 function sync(placements: Placement[], env: EnvironmentDef): void {
+  const { mode, digSeed } = getState();
+  if (base !== `${mode}/${digSeed}`) {
+    base = `${mode}/${digSeed}`;
+    for (const a of agents) a.load = 0; // another base: those gems were saved with the last one
+  }
   const sig = env.id + '|' + placements.map((p) => `${p.id}:${p.defId}:${p.x},${p.y}`).join('|');
   if (sig === signature) return;
   signature = sig;
@@ -644,6 +742,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
   if (getState().mode !== 'adventure') unseen = [];
   else if (before.size > 0 && isNew.length === 1) unseen.push(isNew[0]);
   if (![...rooms.values()].some(isHome)) {
+    for (const a of agents) bank(a);
     agents = []; // nothing built (at most the bare core shaft): nobody lives here yet
     for (const g of guests) g.gone = true;
     return;
@@ -679,6 +778,7 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
       a.pendingHouse = false;
       if (a.trying && rooms.has(a.trying)) unseen.push(a.trying); // set off again
       a.trying = null;
+      a.haul = null;
       a.goal = null; // errands restart on the new layout
       a.act = null;
       a.pendingAct = false;
@@ -691,11 +791,16 @@ function sync(placements: Placement[], env: EnvironmentDef): void {
       }
       return a;
     }
+    bank(a);
     return spawnAgent(Math.floor(Math.random() * 3));
   });
-  const homes = [...rooms.values()].filter(isHome).length;
-  const want = Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
+  // Adventure: only rooms you pay for bring residents (hallways are free!)
+  const homes = mode === 'adventure'
+    ? placements.filter((p) => priceOf(p.defId) > 0).length
+    : [...rooms.values()].filter(isHome).length;
+  const want = forcedCrew ?? Math.min(MAX_AGENTS, Math.max(1, Math.round(homes / 2)));
   while (agents.length < want) agents.push(spawnAgent(agents.length));
+  for (const a of agents.slice(want)) bank(a);
   agents.length = want;
   // one pet per pet store (max 2), each adopted by a resident
   const stores = placements.filter((p) => getDef(p.defId)?.kind === 'petstore').length;
@@ -885,7 +990,7 @@ function arrive(a: Agent, audible: boolean): void {
     rideOnward(a, room); // climbed into the shaft head: catch the car down
   } else {
     a.mode = 'idle';
-    a.timer = 0.4 + Math.random() * 1.5;
+    a.timer = a.haul ? 0.1 : 0.4 + Math.random() * 1.5;
   }
 }
 
@@ -946,7 +1051,8 @@ export function updateAgents(
           a.goal = SURFACE;
           a.act = null;
         }
-        const curious = !stargazer && !a.goal && pickUnseen(a, room);
+        const curious = !stargazer && !a.goal && a.load === 0 && pickUnseen(a, room);
+        const hauling = !stargazer && planHaul(a, room, bedtime);
         // Errand weights: residents roam enough that a kid sees them use
         // doors, shafts and the entrance within a minute of watching.
         const roll = Math.random();
@@ -956,7 +1062,7 @@ export function updateAgents(
         };
         // Purposeful errand first (always at bedtime): route to a room that's
         // for something, or start the activity if this is the room.
-        const tempted = !a.trying && !bedtime && !room.pole && Math.random() < SLIDE_FUN;
+        const tempted = !a.trying && !hauling && !bedtime && !room.pole && Math.random() < SLIDE_FUN;
         const slide = tempted ? room.hatches.find((h) => h.slide) : undefined;
         const poleDoor = tempted && !slide
           ? room.doors.find((d) => rooms.get(d.toId)?.hatches.some((h) => h.slide && rooms.get(h.toId)?.pole))
@@ -972,7 +1078,7 @@ export function updateAgents(
           errand = true;
         } else if (room.id !== SURFACE && a.goal) {
           if (a.goal === room.id) {
-            errand = startActivity(a, room);
+            errand = hauling ? startHaul(a, room) : startActivity(a, room);
           } else {
             const toward = linkToward(a, room);
             if (toward?.door) {
@@ -986,14 +1092,14 @@ export function updateAgents(
             }
           }
           if (!errand) {
-            a.goal = a.trying = null; // can't get there (or it's full): wander instead
+            a.goal = a.trying = a.haul = null; // can't get there (or it's full): wander instead
             a.act = null;
           }
         }
         if (errand) {
           // set above
         } else if (room.id === SURFACE) {
-          if (room.hatches.length > 0 && (curious || (bedtime && roll < 0.8))) {
+          if (room.hatches.length > 0 && (curious || hauling || (bedtime && roll < 0.8))) {
             pickHatch(); // getting late: head back down
           } else if (room.houseDoor !== undefined && roll < 0.4) {
             a.pendingHouse = true; // pop inside the building for a bit
@@ -1076,7 +1182,8 @@ export function updateAgents(
                 continue;
               }
             }
-            a.tx = next.left + Math.random() * (next.right - next.left);
+            // straight on with a load; otherwise wander in
+            a.tx = a.haul ? Math.min(next.right, Math.max(next.left, a.x)) : next.left + Math.random() * (next.right - next.left);
             a.dir = a.tx >= a.x ? 1 : -1;
             continue; // keep walking into the new room next frame
           }
@@ -1098,7 +1205,7 @@ export function updateAgents(
           a.pendingHatch = null;
         }
         a.mode = 'idle';
-        a.timer = a.guest ? 0.25 : 0.8 + Math.random() * 3;
+        a.timer = a.guest ? 0.25 : a.haul ? 0.1 : 0.8 + Math.random() * 3;
       }
     } else if (a.mode === 'climb' || a.mode === 'slide') {
       const dirY = a.climbToY > a.y ? 1 : -1;
@@ -1133,12 +1240,15 @@ export function updateAgents(
         else if (a.x < a.spanL + 8) a.dir = 1;
       }
       if (a.timer <= 0) {
+        const hauled = !!a.haul;
+        if (hauled) finishHaul(a, room, audible(a));
         // that was fun! (Adventure: they leave gems behind)
-        if (!isGuest(a) && leaveGems(a.roomId) > 0) {
+        else if (!isGuest(a) && leaveGems(a.roomId) > 0) {
           dropGem(a.roomId, a.x, a.y - 60);
           if (audible(a)) sfx.gemDrop();
         }
         endAct(a);
+        if (hauled) a.timer = 0.15;
       }
     } else if (a.mode === 'wait') {
       const key = shaftOf(a.roomId);
@@ -1456,6 +1566,9 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
       pose.arms = [[-14, wave ? -60 : -44, 5, 16], [9, wave ? -44 : -60, 5, 16]];
     }
 
+    const barrow = (a.haul || a.load > 0) && getState().tools.includes('wheelbarrow') && a.mode !== 'climb' && a.mode !== 'slide';
+    if (barrow) pose.arms = a.dir === 1 ? [[-6, -42, 16, 5], [2, -38, 16, 5]] : [[-10, -42, 16, 5], [-18, -38, 16, 5]];
+    else if (a.load > 0) pose.arms = [[-15, -66, 5, 20], [10, -66, 5, 20]]; // held up high
     pose.disguise = a.spy && inspected.has(a.roomId);
     if (shadowY !== null) {
       c.fillStyle = 'rgba(0,0,0,0.22)';
@@ -1470,6 +1583,10 @@ export function drawAgents(c: CanvasRenderingContext2D): void {
     c.translate(x, feet);
     drawFigure(c, a, pose);
     c.restore();
+    if (barrow) drawBarrow(c, x, feet, a.dir, a.load);
+    else if (a.load > 0) {
+      for (const [dx, dy] of [[-15, 0], [15, 0], [0, -21]].slice(0, a.load > 2 ? 3 : a.load)) drawGem(c, x + dx, feet - 118 + dy, 0.95);
+    }
     if (waterY !== null) {
       // ripples around the swimmer
       const wob = Math.sin(a.phase * 2) * 3;
@@ -1602,13 +1719,13 @@ export function agentCount(): number {
 
 /** Dev probe (?perf): where everyone is, what they're doing, and the graph. */
 export function agentDebug(): {
-  agents: { roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
+  agents: { load: number; haul: string | null; roomId: string; mode: string; act: string | null; goal: string | null; x: number; y: number; restY: number }[];
   pets: { owner: number; cat: boolean; pose: string }[];
   guests: object[];
   rooms: { id: string; doors: string[]; hatches: string[] }[];
 } {
   return {
-    agents: agents.map((a) => ({ roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
+    agents: agents.map((a) => ({ load: a.load, haul: a.haul ?? null, roomId: a.roomId, mode: a.mode, act: a.act, goal: a.goal, x: Math.round(a.x), y: Math.round(a.y), restY: Math.round(a.restY) })),
     pets: [...pets, ...kennel].map((p) => ({ owner: p.owner, cat: p.cat, pose: p.pose })),
     guests: guests.map((g) => ({ guest: g.guest, roomId: g.roomId, mode: g.mode, stops: g.stops, seen: g.seen, x: Math.round(g.x), y: Math.round(g.y) })),
     rooms: [...rooms.values()].map((r) => ({

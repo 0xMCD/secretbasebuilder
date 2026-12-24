@@ -1,6 +1,6 @@
 {
-  "$comment": "Adventure mode (docs/design/adventure.md). starterRooms: the room kinds you have from the start; hallways, ladders, elevators and other connectors are always available, and so are decorations (all free). rooms: per grid cell, what a kind costs and how many gems a visit leaves (so a 3x1 costs and pays three times a 1x1). start: what a brand-new base already has, placed by grid cell (the main elevator is in column 25). lumps: loose gems in the dirt of a new base. After editing run: npm run validate:content",
-  "starterRooms": ["bedroom", "kitchen", "bathroom", "living", "gameroom", "storage", "vault"],
+  "$comment": "Adventure mode (docs/design/adventure.md). starterRooms: the room kinds you have from the start; hallways, ladders, elevators and other connectors are always available, and so are decorations (all free). rooms: per grid cell, what a kind costs and how many gems a visit leaves (so a 3x1 costs and pays three times a 1x1). start: what a brand-new base already has, placed by grid cell (the main elevator is in column 25). digs: gems a minute per cell (mines, which only go on a sparkly seam). sizes: the only sizes on offer so far. lumps: loose gems in the dirt of a new base. carry: gems a resident carries per trip; tools: bought once, each raises it. After editing run: npm run validate:content",
+  "starterRooms": ["bedroom", "kitchen", "bathroom", "living", "gameroom", "storage", "vault", "gemmine"],
   "rooms": {
     "storage": { "price": 2, "pays": 1 },
     "bathroom": { "price": 3, "pays": 1 },
@@ -8,8 +8,11 @@
     "living": { "price": 4, "pays": 1 },
     "kitchen": { "price": 4, "pays": 1 },
     "gameroom": { "price": 5, "pays": 1 },
-    "vault": { "price": 8, "pays": 0 }
+    "vault": { "price": 8, "pays": 0 },
+    "gemmine": { "price": 3, "pays": 0, "digs": 1, "sizes": ["2x1"] }
   },
   "start": [{ "defId": "vault_2x1", "theme": "tech", "x": 26, "y": 6 }],
-  "lumps": { "count": 10, "gems": 2 }
+  "lumps": { "count": 10, "gems": 2 },
+  "carry": 5,
+  "tools": { "wheelbarrow": { "price": 15, "carry": 10 } }
 }

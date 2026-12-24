@@ -7,16 +7,12 @@ import { looseLumps, lumpsUnder, type Lump } from '../core/economy';
 import { ART_CELL } from '../core/grid';
 import { getDef } from '../core/catalog';
 import { getState, subscribe } from '../core/store';
+import { openSeams } from '../core/mines';
+import { priceOf, canAfford, gems } from '../core/economy';
+import { arm } from './armed';
 import { sfx } from '../audio/sound';
-import { flyGems, pileSpot } from '../render/gems';
+import { pileSpot, toPurse } from '../render/gems';
 import { dust } from '../render/juice';
-
-/** The purse in the top bar, in canvas px (gems fly there). */
-function purse(): { x: number; y: number } {
-  const to = document.querySelector('.purse')?.getBoundingClientRect();
-  const from = document.querySelector('canvas.world')?.getBoundingClientRect();
-  return to && from ? { x: to.left + 18 - from.left, y: -12 } : { x: 60, y: -12 };
-}
 
 /** Collects the pile in the room at this cell. False: there isn't one. */
 export function takePileAt(cx: number, cy: number): boolean {
@@ -28,7 +24,7 @@ export function takePileAt(cx: number, cy: number): boolean {
   const n = room ? collectPile(room.id) : 0;
   if (!room || n === 0) return false;
   const { x, y } = pileSpot(room);
-  flyGems(n, x, y - 24, purse());
+  toPurse(n, x, y - 24);
   sfx.gems(n);
   return true;
 }
@@ -37,7 +33,7 @@ function takeLumps(found: Lump[]): void {
   const n = collectLumps(found.map((l) => l.id));
   if (n === 0) return;
   for (const l of found) {
-    flyGems(Math.ceil(n / found.length), (l.x + 0.5) * ART_CELL, (l.y + 0.5) * ART_CELL, purse());
+    toPurse(Math.ceil(n / found.length), (l.x + 0.5) * ART_CELL, (l.y + 0.5) * ART_CELL);
     dust(l.x + 0.2, l.y + 0.2, 0.6, 0.6, '#7ff0ff');
   }
   sfx.gems(n);
@@ -67,4 +63,36 @@ export function startLumpWatch(): () => void {
   };
   check();
   return subscribe(check);
+}
+
+// --- seams ---
+
+const MINE = 'gemmine_2x1';
+let notice: string | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const noticeListeners = new Set<() => void>();
+export const getNotice = (): string | null => notice;
+export function onNotice(fn: () => void): () => void {
+  noticeListeners.add(fn);
+  return () => noticeListeners.delete(fn);
+}
+function show(text: string | null): void {
+  notice = text;
+  clearTimeout(timer);
+  if (text) timer = setTimeout(() => show(null), 3000);
+  for (const fn of noticeListeners) fn();
+}
+
+/** A tap on a bare seam: hand over a mine to put there (or say what's missing). */
+export function tapSeam(cx: number, cy: number): boolean {
+  const s = getState();
+  if (!openSeams(s).some((o) => o.x === cx && o.y === cy)) return false;
+  if (canAfford(s, MINE)) {
+    arm({ defId: MINE, theme: 'cozy' });
+    sfx.tap();
+  } else {
+    show(`⛏️ A Gem Mine goes here! Save up ${priceOf(MINE) - gems(s)} more 💎`);
+    sfx.invalid();
+  }
+  return true;
 }

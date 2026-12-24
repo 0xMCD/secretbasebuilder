@@ -1,6 +1,6 @@
 /**
  * Snapshot-based linear undo/redo over the *base content* (placements +
- * environment + name). UI state (selection, theme, overlay) is not undoable.
+ * environment + name + tools bought). UI state (selection, theme, overlay) is not undoable.
  */
 import type { EnvironmentId, Placement } from './types';
 import { settle } from './economy';
@@ -10,6 +10,7 @@ interface Snapshot {
   placements: Placement[];
   environmentId: EnvironmentId;
   baseName: string;
+  tools: string[];
 }
 
 const MAX_DEPTH = 100;
@@ -22,6 +23,7 @@ function snapshot(): Snapshot {
     placements: s.placements.map((p) => ({ ...p })),
     environmentId: s.environmentId,
     baseName: s.baseName,
+    tools: s.tools,
   };
 }
 

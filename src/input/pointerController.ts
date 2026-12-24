@@ -8,7 +8,7 @@
  *   wheel / trackpad swipe → pan (zoom mode: wheel zooms, double-tap a room
  *   glides in) · two-finger pinch / trackpad pinch → zoom, always
  */
-import { placementAt } from '../core/grid';
+import { ART_CELL, placementAt } from '../core/grid';
 import { getDef } from '../core/catalog';
 import { getState } from '../core/store';
 import { moveModule, placeModule, select } from '../core/actions';
@@ -23,7 +23,7 @@ import {
 import { afterPlace } from './autoConnect';
 import { getZoomMode } from './zoomMode';
 import { digAt } from './digging';
-import { takeLumpAt, takePileAt } from './gems';
+import { takeLumpAt, takePileAt, tapSeam } from './gems';
 import { tapEvent } from '../render/events';
 
 const TAP_SLOP = 6; // px before a press becomes a drag
@@ -216,7 +216,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
         const p = pos(e);
         const wx = cam.offsetX + p.x / cam.zoom;
         const wy = cam.offsetY + p.y / cam.zoom;
-        if (!takeLumpAt(wx, wy, FINGER / cam.zoom)) digAt(wx, wy, FINGER / cam.zoom);
+        if (!takeLumpAt(wx, wy, FINGER / cam.zoom) && !tapSeam(Math.floor(wx / ART_CELL), Math.floor(wy / ART_CELL))) digAt(wx, wy, FINGER / cam.zoom);
       }
       if (placement) {
         if (isDouble) {

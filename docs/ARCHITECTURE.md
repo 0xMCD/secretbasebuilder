@@ -74,21 +74,24 @@ reset when the mode changes (events do; React panels are keyed by mode).
 
 ### Gems (`core/economy.ts`)
 
-Adventure's purse is derived: `gems(s) = earned - worth(placements)`. Never
+Adventure's purse is derived: `gems(s) = earned - spent(s)` (placements + tools). Never
 store or adjust it. Collecting adds to `earned`; building only changes
 `placements`, so every refund is automatic. `piles` (by placement id) are gems
 not collected yet; anything that removes rooms must run `settle()` so their
 piles reach the purse. `leaveGems` / `collectPile` / `collectLumps` are the only
-ways in, and aren't undoable. `canAfford` guards placing and resizing.
+ways in, and aren't undoable. Residents move gems pile → `carrying` →
+`earned` (`takeGems`, `deliverGems`); saving counts `carrying` as earned.
+Anything the player buys must be in the undo snapshot, or undo could overdraw. `canAfford` guards placing and resizing; `canBuildAt` (`core/mines.ts`) is
+`canPlace` plus "mines go on seams" and is what the UI and ghost must ask.
 
 ### Save format (`persistence/save.ts`)
 
 ```json
-{ "version": 6, "mode": "creative", "baseName": "...", "environmentId": "suburban",
+{ "version": 7, "mode": "creative", "baseName": "...", "environmentId": "suburban",
   "placements": [{ "id": "p1", "defId": "bedroom_3x1", "theme": "tech", "x": 10, "y": 8 }],
   "completedChallenges": ["spy-starter"], "treasures": ["old-coin"], "digSeed": 12345,
   "dogs": ["biscuit"], "gifts": ["goldduck"],
-  "earned": 40, "piles": { "p1": 3 }, "lumps": [0, 2] }
+  "earned": 40, "piles": { "p1": 3 }, "lumps": [0, 2], "tools": ["wheelbarrow"] }
 ```
 `completedChallenges`, `treasures` (oldest first), `digSeed` (deals where
 everything is buried), `dogs` and `gifts` are the player's progress: kept

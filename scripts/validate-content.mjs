@@ -174,7 +174,14 @@ for (const id of adventure.starterRooms ?? []) {
 for (const [id, r] of Object.entries(adventure.rooms ?? {})) {
   if (!kindById.has(id)) err(`adventure.json rooms: unknown kind "${id}"`);
   if (!(Number.isInteger(r.price) && r.price > 0)) err(`adventure.json rooms "${id}": price must be a whole number above 0`);
+  if (r.digs !== undefined && !(r.digs > 0)) err(`adventure.json rooms "${id}": digs must be above 0`);
+  for (const size of r.sizes ?? []) {
+    if (!kindById.get(id)?.sizes.some((s) => `${s.w}x${s.h}` === size)) err(`adventure.json rooms "${id}": no such size "${size}"`);
+  }
   if (!(Number.isInteger(r.pays) && r.pays >= 0)) err(`adventure.json rooms "${id}": pays must be a whole number`);
+}
+for (const [id, t] of Object.entries(adventure.tools ?? {})) {
+  if (!(Number.isInteger(t.price) && t.price > 0 && t.carry > adventure.carry)) err(`adventure.json tools "${id}": needs a price, and must carry more than ${adventure.carry}`);
 }
 for (const id of adventure.starterRooms ?? []) if (!adventure.rooms?.[id]) err(`adventure.json: starter room "${id}" has no price`);
 for (const p of adventure.start ?? []) {

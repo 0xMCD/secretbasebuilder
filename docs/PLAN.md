@@ -433,11 +433,20 @@ tested); residents only report "picked up" and "delivered" to it.
   was up to 2 min). Building no longer interrupts visits elsewhere.
   Measured in the running code: 3 gems a minute with one room, 12 with four, 17
   with six, 25 with eleven big ones (if every pile is collected).
-- [ ] **P6.3 Delivery & mines** — residents carry piles to the nearest vault
-  over the real routes and elevator, visibly; first mine on a sparkly seam (Gem
-  Mine gets a small size); unreachable piles say so; wheelbarrow.
-  *Done when: a shorter route earns measurably more in the running game, and a
-  crowd of carriers doesn't jam the elevator.*
+- [x] **P6.3 Delivery & mines** — residents carry piles to the nearest vault
+  over the real route (`core/hauling.ts` decides, `render/agents.ts` walks):
+  gems held overhead, or in the wheelbarrow (💎15, carries 10 instead of 5, a
+  card in the catalog). Gems in hand are saved as collected. Three sparkly seams
+  per base (`core/mines.ts`); the new 2×1 Gem Mine only goes on one and digs 2 a
+  minute until its pile is full (gold number). Tunnels go around seams.
+  Measured, nobody tapping: same crew of 4, vault close by 12.5 gems a minute,
+  down a 10-cell hallway 6.5 (8.4 with the wheelbarrow). A crowd of 16 in a deep
+  base makes twice what 8 do, so no jam. Tall shafts got an express car: 12.5 →
+  17 with 8 residents, 25 → 32 with 16.
+  Free hallways no longer bring extra residents in Adventure.
+  *For P6.6:* a second, deeper vault made no difference in a 14-row base (31 vs
+  32): waiting for the car costs more than the ride. A second shaft may matter
+  more; re-measure when depths open.
 - [ ] **P6.4 Newcomers** — the first 6: choice of two, picture wishes, move-in
   moment, rooms they bring, a page in the book. Resident cap 8 → 16 (check
   frame cost).

@@ -1,7 +1,7 @@
 /**
  * Adventure mode's gems (pure, DOM-free, tested).
  *
- * The purse is never stored: it's everything ever EARNED minus what's BUILT.
+ * The purse is never stored: it's everything ever EARNED minus what's BOUGHT.
  * So placing, resizing, removing, undoing and redoing can't make it drift,
  * and taking anything away always gives back its full price.
  *
@@ -15,9 +15,9 @@ import { COLS, GROUND_ROW, HATCH_COL } from './grid';
 import { burials, stream } from './treasures';
 import type { DefId, GameState, Placement } from './types';
 
-type Wallet = Pick<GameState, 'mode' | 'placements' | 'earned'>;
+type Wallet = Pick<GameState, 'mode' | 'placements' | 'earned' | 'tools'>;
 
-const ROOMS: Record<string, { price: number; pays: number } | undefined> = adventureJson.rooms;
+const ROOMS: Record<string, { price: number; pays: number; digs?: number } | undefined> = adventureJson.rooms;
 /** A pile stops growing at this many visits' worth, until it's collected. */
 const PILE_VISITS = 10;
 
@@ -29,8 +29,20 @@ export function priceOf(defId: DefId): number {
 
 export const worth = (placements: Placement[]): number => placements.reduce((n, p) => n + priceOf(p.defId), 0);
 
+// --- carrying tools: bought once, for good ---
+
+export const TOOLS: Record<string, { price: number; carry: number }> = adventureJson.tools;
+const toolsWorth = (tools: string[]): number => tools.reduce((n, id) => n + (TOOLS[id]?.price ?? 0), 0);
+
+/** Gems a resident carries in one trip. */
+export const carryLoad = (tools: string[]): number =>
+  tools.reduce((n, id) => Math.max(n, TOOLS[id]?.carry ?? 0), adventureJson.carry);
+
+/** Everything the player has paid for. */
+export const spent = (s: Pick<GameState, 'placements' | 'tools'>): number => worth(s.placements) + toolsWorth(s.tools);
+
 /** Gems to spend right now. */
-export const gems = (s: Wallet): number => s.earned - worth(s.placements);
+export const gems = (s: Wallet): number => s.earned - spent(s);
 
 /** Can this be built (or, given what's there now, swapped to)? */
 export const canAfford = (s: Wallet, defId: DefId, instead?: DefId): boolean =>
@@ -55,7 +67,14 @@ export function paysPerVisit(placements: Placement[], p: Placement): number {
 export function pileAfterVisit(placements: Placement[], p: Placement, pile: number, turn: number): number {
   const pays = paysPerVisit(placements, p);
   const n = turn % 2 === 0 ? Math.ceil(pays) : Math.floor(pays);
-  return Math.max(pile, Math.min(pile + n, Math.ceil(pays * PILE_VISITS)));
+  return Math.max(pile, Math.min(pile + n, pileCap(placements, p)));
+}
+
+/** The most a pile grows to: 10 visits' worth, or 5 minutes of digging. */
+export function pileCap(placements: Placement[], p: Placement): number {
+  const def = getDef(p.defId);
+  const digs = def ? (ROOMS[def.kind]?.digs ?? 0) * def.w * def.h : 0;
+  return digs > 0 ? digs * 5 : Math.ceil(paysPerVisit(placements, p) * PILE_VISITS);
 }
 
 /** Piles whose room is gone go straight to the purse: nothing is ever lost. */

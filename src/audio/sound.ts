@@ -192,6 +192,11 @@ export const sfx = {
     const run = [1047, 1319, 1568, 2093, 2637].slice(0, Math.min(5, 1 + Math.ceil(n / 3)));
     run.forEach((f, i) => tone(f, 0.16, { type: 'triangle', vol: 0.09, delay: i * 0.055 }));
   },
+  /** A resident tips a load into the vault. */
+  gemsIn(): void {
+    if (!throttle('gemsin', 500)) return;
+    [1319, 1760].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.045, delay: i * 0.07 }));
+  },
   /** A resident leaves a gem behind. */
   gemDrop(): void {
     if (!throttle('gemdrop', 400)) return;

@@ -141,11 +141,15 @@ export interface GameState {
   piles: Record<string, number>;
   /** Adventure: loose lumps already picked up (core/economy lumps). */
   lumps: number[];
+  /** Adventure: carrying tools bought (content/adventure.json tools). */
+  tools: string[];
+  /** Adventure: gems in residents' hands. Saved as collected, so never lost. */
+  carrying: number;
 }
 
 /** Versioned save file — see docs/ARCHITECTURE.md "Save format". */
 export interface SaveFile {
-  version: 6;
+  version: 7;
   mode: Mode;
   baseName: string;
   environmentId: EnvironmentId;
@@ -158,4 +162,5 @@ export interface SaveFile {
   earned: number;
   piles: Record<string, number>;
   lumps: number[];
+  tools: string[];
 }

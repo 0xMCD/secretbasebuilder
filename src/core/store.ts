@@ -26,6 +26,8 @@ export function initialState(): GameState {
     earned: 0,
     piles: {},
     lumps: [],
+    tools: [],
+    carrying: 0,
   };
 }
 

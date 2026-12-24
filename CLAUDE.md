@@ -18,7 +18,8 @@ React (UI) + hand-rolled Canvas2D renderer (base view). No backend.
 - Perf/dev: open the app with `?perf` — `window.__drawMs` (per-frame draw
   cost ring buffer), `window.__spriteStats()` (sprite-cache canvas memory),
   `window.__setClock(60)` (jump the day/night clock; 60 = midnight),
-  `window.__agents()` (residents + their room graph),
+  `window.__agents()` (residents + their room graph), `window.__crew(16)`
+  (force the number of residents; null = normal),
   `window.__event('drone')` (or inspector / meteors / dog: make it happen now)
 
 ## Hard rules

@@ -4,14 +4,14 @@
  */
 import type { DefId, EnvironmentId, Mode, Placement, SaveFile, ThemeId } from './types';
 import { getDef, getEnvironment, getTheme } from './catalog';
-import { canPlace } from './grid';
+import { canBuildAt, digsPerMinute, openSeams, sizeAllowed } from './mines';
 import { getState, initialState, resetState, setState } from './store';
 import { recordUndo, resetUndo } from './undo';
 import { planConnection } from './routes';
 import { getTreasure, newDigSeed } from './treasures';
 import { getDog, isGift } from './visitors';
 import { isAvailable, startingRooms } from './adventure';
-import { canAfford, isLastVault, LUMP_GEMS, looseLumps, pileAfterVisit, settle, worth } from './economy';
+import { canAfford, gems, isLastVault, LUMP_GEMS, looseLumps, pileAfterVisit, pileCap, settle, spent, TOOLS, worth } from './economy';
 
 let uidCounter = 0;
 function uid(): string {
@@ -27,9 +27,9 @@ export function placeModule(
   y: number,
 ): Placement | null {
   const def = getDef(defId);
-  if (!def || !getTheme(theme) || !isAvailable(def.kind, getState())) return null;
+  if (!def || !getTheme(theme) || !isAvailable(def.kind, getState()) || !sizeAllowed(defId, getState().mode)) return null;
   const { placements } = getState();
-  if (!canPlace(placements, def, x, y) || !canAfford(getState(), defId)) return null;
+  if (!canBuildAt(getState(), def, x, y) || !canAfford(getState(), defId)) return null;
   recordUndo();
   const placement: Placement = { id: uid(), defId, theme, x, y };
   setState({
@@ -50,7 +50,8 @@ export function connectRoom(id: string, maxCells = Infinity): Placement[] | null
   const { placements } = getState();
   const room = placements.find((p) => p.id === id);
   if (!room) return null;
-  const plan = planConnection(placements, id, maxCells);
+  // tunnels go around sparkly seams if they can
+  const plan = planConnection(placements, id, maxCells, openSeams(getState())) ?? planConnection(placements, id, maxCells);
   if (!plan || plan.length === 0) return null;
   recordUndo();
   const pieces: Placement[] = plan.map((pc) => ({ id: uid(), defId: pc.defId, theme: room.theme, x: pc.x, y: pc.y }));
@@ -65,7 +66,7 @@ export function moveModule(id: string, x: number, y: number): boolean {
   if (!placement) return false;
   if (placement.x === x && placement.y === y) return true;
   const def = getDef(placement.defId);
-  if (!def || !canPlace(placements, def, x, y, id)) return false;
+  if (!def || !canBuildAt(getState(), def, x, y, id)) return false;
   recordUndo();
   setState({
     placements: placements.map((p) => (p.id === id ? { ...p, x, y } : p)),
@@ -110,7 +111,7 @@ export function resizePlacement(id: string, newDefId: DefId): boolean {
   const oldDef = getDef(placement.defId);
   const newDef = getDef(newDefId);
   if (!oldDef || !newDef || oldDef.kind !== newDef.kind) return false;
-  if (!canPlace(placements, newDef, placement.x, placement.y, id)) return false;
+  if (!canBuildAt(getState(), newDef, placement.x, placement.y, id) || !sizeAllowed(newDefId, getState().mode)) return false;
   if (!canAfford(getState(), newDefId, placement.defId)) return false;
   recordUndo();
   setState({
@@ -190,7 +191,7 @@ export function select(id: string | null): void {
 
 /** What belongs to the player rather than the base: kept through undo and
  * when opening a friend's base. */
-type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' | 'dogs' | 'gifts' | 'earned' | 'piles' | 'lumps'>;
+type Progress = Pick<SaveFile, 'completedChallenges' | 'treasures' | 'digSeed' | 'dogs' | 'gifts' | 'earned' | 'piles' | 'lumps' | 'tools'>;
 
 /** Replaces base content wholesale (import / load). Clears undo history. */
 export function loadBase(
@@ -211,9 +212,11 @@ export function loadBase(
     dogs: base.dogs ?? [],
     gifts: base.gifts ?? [],
     // prices may have changed since it was saved: never open a base in debt
-    earned: base.mode === 'adventure' ? Math.max(base.earned ?? 0, worth(base.placements)) : 0,
+    earned: base.mode === 'adventure' ? Math.max(base.earned ?? 0, spent({ placements: base.placements, tools: base.tools ?? [] })) : 0,
     piles: base.piles ?? {},
     lumps: base.lumps ?? [],
+    tools: base.tools ?? [],
+    carrying: 0,
   });
 }
 
@@ -289,4 +292,52 @@ export function collectLumps(ids: number[]): number {
   const n = fresh.length * LUMP_GEMS;
   setState({ lumps: [...s.lumps, ...fresh], earned: s.earned + n });
   return n;
+}
+
+/** A resident takes up to `max` gems off a pile. Returns how many. */
+export function takeGems(id: string, max: number): number {
+  const { piles, carrying } = getState();
+  const n = Math.min(max, piles[id] ?? 0);
+  if (n === 0) return 0;
+  const { [id]: pile, ...rest } = piles;
+  setState({ piles: pile > n ? { ...rest, [id]: pile - n } : rest, carrying: carrying + n });
+  return n;
+}
+
+/** …and puts them in the vault. Returns how many were banked. */
+export function deliverGems(n: number): number {
+  const { earned, carrying } = getState();
+  const got = Math.min(n, carrying);
+  if (got > 0) setState({ earned: earned + got, carrying: carrying - got });
+  return got;
+}
+
+const dug = new Map<string, number>(); // part of a gem each mine is on
+
+/** Mines dig for `dt` seconds. Returns the ones that just found a gem. */
+export function runMines(dt: number): string[] {
+  const { mode, placements, piles } = getState();
+  if (mode !== 'adventure') return [];
+  const found: string[] = [];
+  const next = { ...piles };
+  for (const p of placements) {
+    const rate = digsPerMinute(p);
+    if (rate === 0 || (piles[p.id] ?? 0) >= pileCap(placements, p)) continue;
+    const progress = (dug.get(p.id) ?? 0) + (rate * dt) / 60;
+    dug.set(p.id, progress % 1);
+    if (progress < 1) continue;
+    next[p.id] = Math.min((next[p.id] ?? 0) + Math.floor(progress), pileCap(placements, p));
+    found.push(p.id);
+  }
+  if (found.length > 0) setState({ piles: next });
+  return found;
+}
+
+/** Buys a carrying tool (undo gives the gems back, like any building). */
+export function buyTool(id: string): boolean {
+  const s = getState();
+  if (s.mode !== 'adventure' || !TOOLS[id] || s.tools.includes(id) || gems(s) < TOOLS[id].price) return false;
+  recordUndo();
+  setState({ tools: [...s.tools, id] });
+  return true;
 }

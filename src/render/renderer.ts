@@ -6,12 +6,15 @@
  * ghost preview → grid hint → selection → label overlay.
  */
 import {
-  ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, canPlace, placementRect, seamPassable, type PlacementSeam } from '../core/grid';
+  ART_CELL, COLS, GROUND_ROW, HATCH_COL, ROWS, allSeams, placementRect, seamPassable, type PlacementSeam } from '../core/grid';
 import { getDef, getEnvironment, getTheme, VERTICAL_KINDS } from '../core/catalog';
 import { drawCarsBack, drawCarsFront } from './elevators';
 import { drawPole, drawPoleMat } from './procedural/roomsOps';
 import { drawDirtFinds, drawDisplays, drawPops, drawSonar } from './treasures';
-import { drawFlying, drawLumps, drawPiles } from './gems';
+import { drawFlying, drawLumps, drawPiles, drawSeams, dropGem, pileSpot } from './gems';
+import { runMines } from '../core/actions';
+import { canBuildAt, isMine, openSeams } from '../core/mines';
+import { getArmed } from '../input/armed';
 import { drawScopeScreens, drawScopeTubes } from './periscope';
 import { drawSecretDoors, isSecret, secretDebug } from './secrets';
 import { POLE_KIND } from '../core/passages';
@@ -28,7 +31,7 @@ import { DAY_LENGTH, drawDayNight, drawEnvironment, drawWeather, glowAmount, nig
 import { drawExcavation, drawNightGlow } from './grounding';
 import { drawEntranceOpening, drawEntranceShaft } from './entrance';
 import { drawFx, fxSeed } from './fx';
-import { agentDebug, drawAgents, updateAgents } from './agents';
+import { agentDebug, drawAgents, forceCrew, updateAgents } from './agents';
 import { drawReactions } from './reactions';
 import { drawEventProps, drawSky, eventDebug, forceEvent, updateEvents } from './events';
 import { getDog } from '../core/visitors';
@@ -189,6 +192,21 @@ export function frameRect(x: number, y: number, w: number, h: number, pad = 1.25
 }
 
 /** Fit every room (and the hatch on the surface above) on screen. */
+/** Glides to the nearest free seam, unless one is already in view. */
+export function showSeam(): void {
+  const open = openSeams(getState());
+  const cam = camera;
+  if (open.length === 0 || !cam) return;
+  const at = (s: { x: number; y: number }) => [((s.x + 0.5) * ART_CELL - cam.offsetX) * cam.zoom, ((s.y + 0.5) * ART_CELL - cam.offsetY) * cam.zoom];
+  const seen = open.some((s) => {
+    const [x, y] = at(s);
+    return x > 30 && x < viewW - 70 && y > 60 && y < viewH - 30; // clear of the buttons
+  });
+  if (seen) return;
+  const s = open.reduce((a, b) => (Math.abs(b.x - HATCH_COL) < Math.abs(a.x - HATCH_COL) ? b : a));
+  frameRect((s.x - 1.5) * ART_CELL, (s.y - 1.2) * ART_CELL, 4 * ART_CELL, 3 * ART_CELL, 1.15, 0.6);
+}
+
 export function fitWholeBase(): void {
   const placements = getState().placements;
   // Always include the hatch + a slice of surface so the base reads in context.
@@ -266,11 +284,13 @@ export function initRenderer(el: HTMLCanvasElement): () => void {
       __spriteStats: typeof spriteCacheStats;
       __setClock: (seconds: number) => void;
       __agents: () => object;
+      __crew: typeof forceCrew;
       __event: typeof forceEvent;
       __events: () => object;
     };
     w.__drawMs = perfBuf;
     w.__spriteStats = spriteCacheStats;
+    w.__crew = forceCrew;
     w.__event = forceEvent; // 'inspector' | 'drone' | 'meteors' | 'dog'
     w.__events = () => eventDebug(getState().placements);
     w.__agents = () => ({ ...agentDebug(), secrets: secretDebug() });
@@ -375,6 +395,8 @@ function draw(): void {
   // Rooms are dug into the soil (rim + shadow), and leak light at night.
   const visibleRooms = roomPlacements.filter(visible);
   drawDirtFinds(c, state, cull, now);
+  const placing = getDef(ghost?.defId ?? getArmed()?.defId ?? '');
+  drawSeams(c, state, cull, cam.zoom, now, !!placing && isMine(placing.kind));
   drawLumps(c, state, cull, cam.zoom, now);
   drawScopeTubes(c, roomPlacements, t);
   drawExcavation(c, visibleRooms);
@@ -413,6 +435,10 @@ function draw(): void {
   };
   // Residents only make noise where you're looking, and footsteps only when
   // you're zoomed in close enough to see feet.
+  for (const id of runMines(dt)) {
+    const at = pileSpot(state.placements.find((p) => p.id === id)!);
+    dropGem(id, at.x + (Math.random() < 0.5 ? -90 : 90), at.y - 110); // out of the rock
+  }
   updateAgents(roomPlacements, dt, env, nightAmount(t), { view: viewRect, footsteps: cam.zoom > 0.6 }, dogCoats(state.dogs));
   updateEvents(dt, t, DAY_LENGTH);
   drawCarsBack(c);
@@ -749,7 +775,7 @@ function drawGhost(c: CanvasRenderingContext2D): void {
   if (!ghost) return;
   const def = getDef(ghost.defId);
   if (!def) return;
-  const valid = canPlace(getState().placements, def, ghost.cx, ghost.cy, ghost.moveId);
+  const valid = canBuildAt(getState(), def, ghost.cx, ghost.cy, ghost.moveId);
   const x = ghost.cx * ART_CELL;
   const y = ghost.cy * ART_CELL;
   c.globalAlpha = 0.75;

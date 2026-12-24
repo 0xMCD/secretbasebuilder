@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { removeModule } from '../core/actions';
 import { startingRooms } from '../core/adventure';
-import { looseLumps, LUMP_GEMS, worth } from '../core/economy';
+import { canAfford, looseLumps, LUMP_GEMS, priceOf, worth } from '../core/economy';
 import { getState } from '../core/store';
 import type { GameState } from '../core/types';
 import { redo, undo } from '../core/undo';
 import { attachPointerController } from '../input/pointerController';
-import { fitWholeBase, initRenderer, zoomBy } from '../render/renderer';
+import { fitWholeBase, initRenderer, showSeam, zoomBy } from '../render/renderer';
 import { arm } from '../input/armed';
 import { startDigWatch } from '../input/digging';
 import { startLumpWatch } from '../input/gems';
@@ -14,7 +14,8 @@ import { getDef } from '../core/catalog';
 import { deserialize } from '../persistence/save';
 import { loadLastBase, startAutosave } from '../persistence/slots';
 import { decodeShare, shareCodeFromHash } from '../persistence/share';
-import { useArmed, useGameState } from './hooks';
+import { useArmed, useGameState, useNotice } from './hooks';
+import { isMine, openSeams } from '../core/mines';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { StartScreen } from './StartScreen';
@@ -41,14 +42,25 @@ function hintFor(s: GameState): string | null {
   }
   const fromLumps = s.lumps.length * LUMP_GEMS;
   const collected = s.earned > worth(start) + fromLumps;
-  return !collected && Object.keys(s.piles).length > 0 ? '💎 Someone left gems! Tap the room to grab them.' : null;
+  if (!collected && Object.keys(s.piles).length > 0) return '💎 Someone left gems! Tap the room to grab them.';
+  const rooms = s.placements.filter((p) => priceOf(p.defId) > 0);
+  const mine = rooms.some((p) => isMine(getDef(p.defId)!.kind));
+  return rooms.length >= 4 && rooms.length <= 6 && !mine && openSeams(s).length > 0 && canAfford(s, 'gemmine_2x1')
+    ? '⛏️ Pick the Gem Mine card to dig on a sparkly seam!'
+    : null;
 }
 
 export function App() {
   const state = useGameState();
   const armed = useArmed();
   const armedDef = armed ? getDef(armed.defId) : undefined;
-  const hint = hintFor(state);
+  const notice = useNotice();
+  // Picked a mine: make sure there's a seam on screen to put it on.
+  const digging = state.mode === 'adventure' && !!armedDef && isMine(armedDef.kind);
+  useEffect(() => {
+    if (digging) showSeam();
+  }, [digging]);
+  const hint = notice ?? hintFor(state);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // A base arriving by link or file; may wait for the player's OK.
   const opening = useOpenBase(() => getState().mode);
@@ -111,7 +123,7 @@ export function App() {
           {armedDef ? (
             <div className="armed-banner" role="status">
               <span>
-                Tap a spot to place <b>{armedDef.name}</b>
+                {state.mode === 'adventure' && isMine(armedDef.kind) ? 'Tap a sparkly seam' : 'Tap a spot'} to place <b>{armedDef.name}</b>
               </span>
               <button className="armed-cancel" onClick={() => arm(null)} aria-label="Stop placing">
                 ✕

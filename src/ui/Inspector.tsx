@@ -4,6 +4,7 @@ import { canPlace } from '../core/grid';
 import { removeModule, resizePlacement, select, setPlacementTheme } from '../core/actions';
 import { useGameState } from './hooks';
 import { accessIssues } from '../core/routes';
+import { digsPerMinute, isMine, sizeAllowed } from '../core/mines';
 import { digTo } from '../input/autoConnect';
 import { useState } from 'react';
 import { TREASURES } from '../core/treasures';
@@ -28,6 +29,7 @@ export function Inspector() {
 
   const price = mode === 'adventure' ? priceOf(def.id) : 0;
   const pays = mode === 'adventure' ? paysPerVisit(placements, placement) : 0;
+  const sizes = kind.sizes.filter((s) => sizeAllowed(`${kind.id}_${s.w}x${s.h}`, mode));
   const keep = isLastVault(state, placement.id);
 
   return (
@@ -56,11 +58,11 @@ export function Inspector() {
           ))}
         </div>
       </div>
-      {kind.sizes.length > 1 && (
+      {sizes.length > 1 && (
         <div className="inspector-row">
           <span className="inspector-label">Size</span>
           <div className="size-row">
-            {kind.sizes.map((s) => {
+            {sizes.map((s) => {
               const id = `${kind.id}_${s.w}x${s.h}`;
               const target = getDef(id)!;
               const fits =
@@ -89,6 +91,9 @@ export function Inspector() {
           💎 Every visit leaves {pays === 0.5 ? 'half a gem' : pays === 1 ? '1 gem' : `${pays % 1 ? `${Math.floor(pays) || ''}½` : pays} gems`}
           {isCopy(placements, placement) && ' (a second one earns half)'}
         </div>
+      )}
+      {mode === 'adventure' && isMine(def.kind) && (
+        <div className="inspector-row inspector-pays">⛏️ Digs up {digsPerMinute(placement)} gems a minute, all by itself</div>
       )}
       {def.kind === 'museum' && (
         <div className="inspector-row inspector-museum">
