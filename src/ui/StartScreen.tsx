@@ -75,7 +75,7 @@ function PlaceStep({ mode }: { mode: Mode }) {
       </div>
       <p className="env-hint">
         {mode === 'creative'
-          ? 'You can change this any time from the top bar — your rooms stay put.'
+          ? 'You can change this any time in the ☰ menu — your rooms stay put.'
           : 'Choose your favorite: an Adventure base stays where it starts.'}
       </p>
       <button className="btn mode-back" onClick={backToModes}>

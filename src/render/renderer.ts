@@ -145,7 +145,7 @@ export function getGhost(): Ghost | null {
   return ghost;
 }
 
-// --- smooth camera moves (zoom buttons, fit-whole-base, double-tap a room) ---
+// --- smooth camera moves (zoom keys, fit-whole-base, double-tap a room) ---
 
 interface CameraAnim {
   from: { cx: number; cy: number; zoom: number };
@@ -187,12 +187,15 @@ export function zoomBy(factor: number): void {
 
 /** The build bar's tabs float over this much of the bottom (CSS px). */
 const TABS_H = 50;
+/** ...and the gems, wishes and buttons over this much of the top. A phone on its
+ * side can't spare it: there, only the corners are covered. */
+const topInset = () => (viewH > 500 ? 60 : 0);
 
 /** Frame a world rect (art px) with some breathing room. */
 export function frameRect(x: number, y: number, w: number, h: number, pad = 1.25, maxZoom = MAX_ZOOM): void {
   if (viewW === 0 || viewH === 0) return;
-  const zoom = Math.min(maxZoom, viewW / (w * pad), (viewH - TABS_H) / (h * pad));
-  animateCamera(x + w / 2, y + h / 2 + TABS_H / 2 / zoom, zoom);
+  const zoom = Math.min(maxZoom, viewW / (w * pad), (viewH - TABS_H - topInset()) / (h * pad));
+  animateCamera(x + w / 2, y + h / 2 + (TABS_H - topInset()) / 2 / zoom, zoom);
 }
 
 /** Fit every room (and the hatch on the surface above) on screen. */

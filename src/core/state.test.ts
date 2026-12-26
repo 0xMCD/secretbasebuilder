@@ -10,6 +10,7 @@ import {
   resizePlacement,
   setEnvironment,
   setPlacementTheme,
+  select,
 } from './actions';
 import { canRedo, canUndo, redo, resetUndo, undo } from './undo';
 import { deserialize, serialize } from '../persistence/save';
@@ -44,6 +45,8 @@ describe('moveModule / removeModule', () => {
 
   it('removes and clears selection', () => {
     const a = placeModule('kitchen_2x1', 'glam', 10, Y)!;
+    expect(getState().selectedId).toBeNull(); // building never pops a panel up
+    select(a.id);
     expect(getState().selectedId).toBe(a.id);
     removeModule(a.id);
     expect(getState().placements).toHaveLength(0);

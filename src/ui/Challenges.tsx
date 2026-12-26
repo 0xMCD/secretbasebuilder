@@ -1,22 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { CHALLENGES, checkCondition, describeCondition, type Challenge } from '../core/challenges';
+import { useEffect } from 'react';
+import { CHALLENGES, checkCondition, describeCondition } from '../core/challenges';
 import { stampChallenges } from '../core/actions';
 import { useGameState } from './hooks';
 import { sfx } from '../audio/sound';
+import { openBook } from './Book';
+import { Card, dismiss, RANK, say } from './messages';
 
 /**
- * Blueprint challenges: 🎯 button (with earned count), the card panel, the
- * auto-stamper and the completion toast. Cards are prompts, not gates —
- * conditions show live ✓/✗ against the current base; completing one stamps
- * a badge that stays stamped forever (persisted in the save).
+ * Blueprint challenges (Creative): the auto-stamper, and a page in the book.
+ * They're prompts, not gates — conditions show live ✓/○ against the current
+ * base; completing one stamps a badge that stays forever (persisted).
  */
-export function ChallengesButton() {
+export function ChallengeStamper() {
   const state = useGameState();
-  const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState<Challenge | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
-
-  // Auto-stamp newly satisfied cards whenever the base changes.
   useEffect(() => {
     if (state.needsEnvironmentPick) return;
     const fresh = CHALLENGES.filter(
@@ -30,44 +26,38 @@ export function ChallengesButton() {
       // the badge write would be skipped until the next edit.
       const t = setTimeout(() => {
         stampChallenges(fresh.map((ch) => ch.id));
-        setToast(fresh[0]);
         sfx.fanfare();
-        clearTimeout(toastTimer.current);
-        toastTimer.current = setTimeout(() => setToast(null), 4000);
+        say({
+          id: 'challenge',
+          rank: RANK.challenge,
+          ms: 5000,
+          body: (
+            <Card gold onTap={() => dismiss('challenge')} picture={fresh[0].emoji} title="Challenge complete!" text={fresh[0].name}>
+              <button
+                className="btn"
+                onClick={() => {
+                  dismiss('challenge');
+                  openBook('challenges');
+                }}
+              >
+                📖 Book
+              </button>
+            </Card>
+          ),
+        });
       }, 0);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.placements, state.treasures]);
-
-  const earned = state.completedChallenges.length;
-  return (
-    <>
-      <button className="btn" onClick={() => setOpen(true)} title="Building challenges — earn badges!">
-        🎯<span className="btn-label"> Challenges</span>
-        {earned > 0 ? ` ${earned}/${CHALLENGES.length}` : ''}
-      </button>
-      {toast && (
-        <div className="challenge-toast" onClick={() => setToast(null)}>
-          🎉 Challenge complete! <b>{toast.emoji} {toast.name}</b>
-        </div>
-      )}
-      {open && <ChallengesPanel onClose={() => setOpen(false)} />}
-    </>
-  );
+  return null;
 }
 
-function ChallengesPanel({ onClose }: { onClose: () => void }) {
+/** The book's Challenges page. */
+export function ChallengesPage() {
   const state = useGameState();
   return (
-    <div className="confirm-backdrop" onClick={onClose}>
-      <div className="challenge-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="challenge-head">
-          <div className="confirm-title">🎯 Building challenges</div>
-          <button className="btn" onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </div>
+    <>
         <p className="confirm-text">
           Ideas for your next build. Finish one and its badge is yours forever — no rush, no rules.
         </p>
@@ -95,7 +85,6 @@ function ChallengesPanel({ onClose }: { onClose: () => void }) {
             );
           })}
         </div>
-      </div>
-    </div>
+    </>
   );
 }

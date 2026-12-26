@@ -11,7 +11,7 @@ import { beginCatalogDrag, wasDrag } from '../input/catalogDrag';
 import { barrowURL } from '../render/gems';
 import { getThumbnailURL } from '../render/sprites';
 import { sfx } from '../audio/sound';
-import { AutoDigToggle } from './CanvasToggles';
+import { AutoDigToggle } from './AutoDigToggle';
 import { sizeLabel } from './format';
 import { useArmed, useGameState, useNotice } from './hooks';
 

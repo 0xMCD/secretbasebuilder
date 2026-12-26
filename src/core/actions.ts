@@ -35,8 +35,7 @@ export function placeModule(
   const placement: Placement = { id: uid(), defId, theme, x, y };
   setState({
     placements: [...placements, placement],
-    // Adventure: watch somebody try it out, instead of a panel on top
-    selectedId: getState().mode === 'adventure' ? null : placement.id,
+    selectedId: null, // watch somebody try it out, instead of a panel on top
   });
   return placement;
 }

@@ -14,17 +14,15 @@ import { getDef } from '../core/catalog';
 import { deserialize } from '../persistence/save';
 import { loadLastBase, startAutosave } from '../persistence/slots';
 import { decodeShare, shareCodeFromHash } from '../persistence/share';
-import { useArmed, useGameState, useNotice } from './hooks';
+import { useArmed, useGameState } from './hooks';
 import { isMine, openSeams } from '../core/mines';
-import { TopBar } from './TopBar';
+import { Hud } from './Hud';
 import { BuildBar } from './BuildBar';
 import { StartScreen } from './StartScreen';
 import { OpenBaseDialog, useOpenBase } from './OpenBase';
 import { Inspector } from './Inspector';
-import { DigToast } from './DigToast';
+import { MessageSlot } from './messages';
 import { EventCenter } from './Events';
-import { Newcomers } from './Newcomers';
-import { ZoomModeButton } from './CanvasToggles';
 
 // Restore before first render so returning players skip the start screen.
 loadLastBase();
@@ -55,13 +53,11 @@ export function App() {
   const state = useGameState();
   const armed = useArmed();
   const armedDef = armed ? getDef(armed.defId) : undefined;
-  const notice = useNotice();
   // Picked a mine: make sure there's a seam on screen to put it on.
   const digging = state.mode === 'adventure' && !!armedDef && isMine(armedDef.kind);
   useEffect(() => {
     if (digging) showSeam();
   }, [digging]);
-  const hint = notice ?? hintFor(state);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // A base arriving by link or file; may wait for the player's OK.
   const opening = useOpenBase(() => getState().mode);
@@ -92,6 +88,8 @@ export function App() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         arm(null);
+      } else if (!e.ctrlKey && !e.metaKey && (e.key === '+' || e.key === '=' || e.key === '-')) {
+        zoomBy(e.key === '-' ? 1 / 1.5 : 1.5);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && getState().selectedId) {
         removeModule(getState().selectedId!);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -117,27 +115,16 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar onOpen={(save) => opening.request({ save, shared: false })} />
       <div className="main">
         <div className="canvas-wrap">
           <canvas ref={canvasRef} className="world" />
-          {!armedDef && hint && <div className="hint">{hint}</div>}
-          <div className="cam-controls">
-            <ZoomModeButton />
-            <button className="cam-btn" onClick={() => zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">
-              +
-            </button>
-            <button className="cam-btn" onClick={() => zoomBy(1 / 1.5)} title="Zoom out" aria-label="Zoom out">
-              −
-            </button>
-            <button className="cam-btn" onClick={fitWholeBase} title="See the whole base" aria-label="See the whole base">
-              ⤢
-            </button>
-          </div>
+          <button className="hud-btn whole-base" onClick={fitWholeBase} title="See the whole base" aria-label="See the whole base">
+            ⤢
+          </button>
           <Inspector />
-          <DigToast key={`dig-${state.mode}`} />
           <EventCenter key={state.mode} />
-          {state.mode === 'adventure' && <Newcomers key={state.digSeed} />}
+          <MessageSlot hint={hintFor(state)} />
+          <Hud onOpen={(save) => opening.request({ save, shared: false })} />
         </div>
         <BuildBar key={state.mode} canvasRef={canvasRef} />
       </div>

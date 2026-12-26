@@ -63,7 +63,7 @@
     "artCellPxNote": "Each grid cell is authored at 256x256 art pixels (doubled twice from the original 64 — real resolution, not zoom). Final art must be authored at exactly moduleWidth*256 x moduleHeight*256. Rendering scales by camera zoom with image smoothing disabled. The ENVIRONMENT (sky/dirt/structure) is authored in a 64px logical space and upscaled 4x at draw time to keep the cached world canvas memory-friendly — the high-detail budget is spent on module interiors, which is what players zoom into.",
     "camera": {
       "defaultZoom": "one grid cell renders at ~120 CSS px. Modules should feel big, chunky, and detail-forward by default; players zoom out for overview.",
-      "controls": "Getting around is always pan: one-finger / left-drag on empty space, and the mouse wheel or a trackpad two-finger swipe scrolls the view. Pinch (touch or trackpad) and the + / − / fit buttons zoom. A 🔍 zoom-mode toggle (default off) makes the wheel zoom and enables double-tap-to-fly-in. Zoom clamped to [0.25, 3.0].",
+      "controls": "Getting around is always pan: one-finger / left-drag on empty space, and the mouse wheel or a trackpad two-finger swipe scrolls the view. Pinch (touch or trackpad) and the + / − keys zoom, and ⤢ shows the whole base. Zoom mode in the menu (default off) makes the wheel zoom and enables double-tap-to-fly-in. Zoom clamped to [0.25, 3.0].",
       "persistence": "Camera state is session-only, not saved."
     }
   },
@@ -180,7 +180,9 @@
       "order": "Adventure: rooms a newcomer just brought first, then cheapest first (the wheelbarrow sits at its price). Creative: alphabetical.",
       "picked": "Tapping a tile swaps the row for the picked panel: what to do next in big words, sizes as little squares of dirt (with prices), styles as colour dots, and a way out. Any room takes at most three taps: tab, tile, spot."
     },
-    "topBar": ["base name (editable)", "environment switcher", "label-overlay toggle", "undo/redo", "photo export (PNG cropped to the built area + title banner — render/snapshot.ts)", "export/import", "clear base (confirm)"],
+    "hud": { "topLeft": ["gems (Adventure)", "the newcomer's wishes (Adventure)"], "topRight": ["undo (and redo, right after an undo)", "book: treasures, friends (Adventure), challenges (Creative)", "menu"], "bottomRight": ["see the whole base"] },
+    "menu": ["base name", "place (Creative)", "switches: sound, room names, zoom mode", "share link", "photo export (PNG cropped to the built area + title banner — render/snapshot.ts)", "save / open file", "play the other mode", "start over (confirm)"],
+    "messages": "One at a time, always just above the build bar. Someone moving in beats a gift, beats a find, beats a challenge, beats a tunnel.",
     "touchTargets": "Phones and tablets are first-class. Every interactive control (buttons, chips, flipper arrows, selects) is at least 42px tall/wide; style dots ≥32px. Pointer Events only, no hover-dependent functionality.",
     "touchScrollVsDrag": "Build bar tiles use touch-action pan-x so swiping along the row stays a native browser gesture; a browser-claimed gesture fires pointercancel which ABORTS the tile drag (never places). Only pointer movement the browser leaves to the app can place modules."
   },

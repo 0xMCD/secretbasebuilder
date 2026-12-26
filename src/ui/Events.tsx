@@ -1,104 +1,70 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getDef, KINDS, THEMES } from '../core/catalog';
 import type { Report } from '../core/visitors';
 import { arm, getArmed, onArmedChange } from '../input/armed';
-import { getNews, newsRect, onEventCard, onNews, openReport, type EventCard, type News } from '../render/events';
-import { frameRect } from '../render/renderer';
+import { onEventCard } from '../render/events';
 import { getThumbnailURL } from '../render/sprites';
+import { Card, dismiss, RANK, say } from './messages';
 
 const CARD_MS = 9000;
 
 /**
- * Visitors & events: a stack of chips saying what's going on (tap one and the
- * camera goes there), the inspector's report card, and a small card for new
- * gifts and rescued dogs.
+ * Visitors & events: messages for new gifts and rescued dogs, and the
+ * inspector's report card. (What's going on outside right now is shown by the
+ * message slot itself.)
  */
 export function EventCenter() {
-  const [news, setNews] = useState<News[]>(getNews);
-  const [card, setCard] = useState<EventCard | null>(null);
   const [report, setReport] = useState<Report | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
-    const offNews = onNews(() => setNews(getNews()));
+    const ok = (
+      <button className="btn" onClick={() => dismiss('event')}>
+        OK
+      </button>
+    );
     const offCard = onEventCard((c) => {
-      if (c.type === 'report') {
-        setReport(c.report);
-        return;
-      }
-      setCard(c);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCard(null), CARD_MS);
-      if (c.type === 'gift') {
+      if (c.type === 'report') setReport(c.report);
+      else if (c.type === 'dog') {
+        say({
+          id: 'event',
+          rank: RANK.find,
+          ms: CARD_MS,
+          body: (
+            <Card gold picture="🐶" title={`${c.name} is home!`} text={`${c.note} Visit any time at the pet store.`}>
+              {ok}
+            </Card>
+          ),
+        });
+      } else {
         const theme = THEMES[Math.floor(Math.random() * THEMES.length)].id;
-        arm({ defId: `${c.kind}_1x1`, theme }); // ready to put somewhere
+        const defId = `${c.kind}_1x1`;
+        arm({ defId, theme }); // ready to put somewhere
+        say({
+          id: 'event',
+          rank: RANK.gift,
+          ms: CARD_MS,
+          whilePlacing: true,
+          body: (
+            <Card
+              gold
+              picture={<img src={getThumbnailURL(getDef(defId)!, theme)} alt="" />}
+              title={`You got: ${KINDS.find((k) => k.id === c.kind)?.name}!`}
+              text={c.fresh ? 'It lives in your Decor tab now, too.' : undefined}
+            />
+          ),
+        });
+        // placed it (or changed their mind): the message has done its job
+        const off = onArmedChange(() => {
+          if (getArmed()) return;
+          off();
+          dismiss('event');
+        });
       }
     });
-    // placed it (or changed their mind): the gift card has done its job
-    const offArmed = onArmedChange(() => {
-      if (!getArmed()) setCard((c) => (c?.type === 'gift' ? null : c));
-    });
-    return () => {
-      offArmed();
-      offNews();
-      offCard();
-      clearTimeout(timer.current);
-    };
+    return offCard;
   }, []);
 
-  const look = (id: News['id']) => {
-    if (id === 'report') {
-      openReport();
-      return;
-    }
-    const r = newsRect(id);
-    if (r) frameRect(r.x, r.y, r.w, r.h, 1.1, 0.8);
-  };
-
-  return (
-    <>
-      {news.length > 0 && (
-        <div className="news-chips" role="status">
-          {news.map((n) => (
-            <button key={n.id} className={`news-chip news-${n.id}`} onClick={() => look(n.id)}>
-              {n.text}
-            </button>
-          ))}
-        </div>
-      )}
-      {card && <SmallCard card={card} onClose={() => setCard(null)} />}
-      {report && <ReportCard report={report} onClose={() => setReport(null)} />}
-    </>
-  );
-}
-
-function SmallCard({ card, onClose }: { card: EventCard; onClose: () => void }) {
-  if (card.type === 'report') return null;
-  const kind = card.type === 'gift' ? KINDS.find((k) => k.id === card.kind) : undefined;
-  return (
-    <div className="find-card" role="status">
-      {card.type === 'gift' ? (
-        <img src={getThumbnailURL(getDef(`${card.kind}_1x1`)!, THEMES[0].id)} alt="" />
-      ) : (
-        <span className="find-emoji">🐶</span>
-      )}
-      <div className="find-body">
-        <div className="find-title">
-          {card.type === 'gift' ? `You got: ${kind?.name}!` : `${card.name} is home!`}
-        </div>
-        <div className="book-fact">
-          {card.type === 'gift'
-            ? `Tap inside a room to put it there.${card.fresh ? ' It lives in your Decor tab now, too.' : ''}`
-            : `${card.note} Visit any time at the pet store.`}
-        </div>
-      </div>
-      <div className="find-actions">
-        <button className="btn" onClick={onClose}>
-          OK
-        </button>
-      </div>
-    </div>
-  );
+  return report && <ReportCard report={report} onClose={() => setReport(null)} />;
 }
 
 function ReportCard({ report, onClose }: { report: Report; onClose: () => void }) {

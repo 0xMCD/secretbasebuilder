@@ -258,7 +258,7 @@ function flyGems(n: number, x: number, y: number, to: { x: number; y: number }):
   }
 }
 
-/** Collected gems fly to the purse in the top bar. */
+/** Collected gems fly to the purse in the corner. */
 export function toPurse(n: number, x: number, y: number): void {
   const to = document.querySelector('.purse')?.getBoundingClientRect();
   const from = document.querySelector('canvas.world')?.getBoundingClientRect();

@@ -28,7 +28,7 @@ src/
   render/                  Canvas renderer, camera, sprite cache
   render/procedural/       Placeholder pixel-art generators (palette + furniture)
   input/                   Pointer handling: pan/zoom/drag-drop/move
-  ui/                      React components (build bar, top bar, pickers)
+  ui/                      React components (hud, menu, messages, build bar, book)
 ```
 
 ### Layering rule
@@ -269,8 +269,8 @@ A single pointer controller on the canvas plus custom drag initiation from
 the build bar's tiles (`ui/BuildBar.tsx`). Gestures: drag empty space / one-finger swipe = pan; mouse
 wheel / trackpad two-finger swipe = pan (shift = sideways); touch pinch and
 trackpad pinch (ctrl+wheel) = zoom to pointer; drag a placed module = move
-it; tap = select (+ tap reaction). ZOOM MODE (`input/zoomMode.ts`, 🔍 in the
-camera stack, per-device, default off) makes the wheel zoom and enables
+it; tap = select (+ tap reaction). ZOOM MODE (`input/zoomMode.ts`, a switch in
+the ☰ menu, per-device, default off) makes the wheel zoom and enables
 double-tap-a-room = glide in. All via Pointer Events + `setPointerCapture`.
 
 Placement has TWO styles and both always work:
@@ -284,12 +284,25 @@ Placement has TWO styles and both always work:
 
 Arm on `click`, never on `pointerup`: arming swaps what's under the finger, and
 on touch the click that follows would press whatever is there now. For the same
-reason a drag from the picked panel only disarms once it ends.
+reason a drag from the picked panel only disarms once it ends, and the canvas
+cancels its own touch clicks (`noClick` in `pointerController.ts`).
 
-The tabs float over the canvas: `frameRect` keeps `TABS_H` clear at the bottom,
-and anything anchored to the bottom of `.canvas-wrap` sits above them.
+The base fills the whole window above the build bar; everything else floats
+over it. `ui/Hud.tsx` has the top corners (gems and wishes left; undo, book and
+menu right) and `ui/Menu.tsx` everything that isn't needed mid-build. `frameRect`
+keeps the top corners and the bar's tabs (`TABS_H`) clear, and anything anchored
+to the bottom of `.canvas-wrap` sits above the tabs.
 
-Camera moves from buttons (zoom ±, fit whole base) and double-tap are
+### Messages (`ui/messages.tsx`)
+
+One at a time, always in the same spot above the build bar. Post with
+`say({ id, rank, ms, body })`; the highest `RANK` shows first and the rest wait
+(or give up, if `stale`). Never render a toast of your own. What the slot shows,
+in order: the answer to a tap (`notify`), the queue, what's going on outside
+(news takes turns), the beginner's hint. While something is being placed the
+build bar does the talking, so everything waits unless it's `whilePlacing`.
+
+Camera moves from ⤢ (fit whole base), the + / − keys and double-tap are
 animated tweens in the renderer (`animateCamera`, log-space zoom, ease-out);
 any direct gesture cancels a tween. With an empty base the renderer draws a
 pulsing "Drop a room here!" target under the hatch (`FIRST_TARGET`).

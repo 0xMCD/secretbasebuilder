@@ -15,6 +15,7 @@ import { onMoveIn, onNewcomerTap } from '../render/newcomers';
 import { frameRect } from '../render/renderer';
 import { getThumbnailURL } from '../render/sprites';
 import { useGameState } from './hooks';
+import { dismiss, RANK, say } from './messages';
 
 const nameOf = (kind: KindId): string => KINDS.find((k) => k.id === kind)?.name ?? kind;
 
@@ -113,18 +114,28 @@ function Wish({ w, who, s, big }: { w: Condition; who: Newcomer; s: GameState; b
   );
 }
 
-/** Who's at the hatch and what they'd love, along the bottom of the base. */
+/** Who's at the hatch and what they'd love, next to the gems. */
 export function Newcomers() {
   const s = useGameState();
   const [choosing, setChoosing] = useState(false);
-  const [arrived, setArrived] = useState<Newcomer | null>(null);
+  const [arrived, setArrived] = useState(false);
   const here = waiting(s);
   const who = chosen(s);
 
   useEffect(() => {
     const offMove = onMoveIn((n) => {
       setChoosing(false);
-      setArrived(n);
+      setArrived(true);
+      say({
+        id: 'movein',
+        rank: RANK.moveIn,
+        ms: CARD_MS,
+        body: <MoveInCard who={n} onClose={() => dismiss('movein')} />,
+        onGone: () => {
+          setChoosing(false); // a stray tap meanwhile doesn't pop the chooser up
+          setArrived(false);
+        },
+      });
     });
     const offTap = onNewcomerTap(() => setChoosing(true));
     return () => {
@@ -157,10 +168,6 @@ export function Newcomers() {
         </div>
       )}
       {choosing && !arrived && here.length > 0 && <Chooser here={here} who={who} s={s} onClose={() => setChoosing(false)} />}
-      {arrived && <MoveInCard who={arrived} onClose={() => {
-        setChoosing(false); // a stray tap meanwhile doesn't pop the chooser up
-        setArrived(null);
-      }} />}
     </>
   );
 }
@@ -235,20 +242,15 @@ export function showFriend(id: string): void {
 const CARD_MS = 15000;
 
 function MoveInCard({ who, onClose }: { who: Newcomer; onClose: () => void }) {
-  useEffect(() => {
-    const timer = setTimeout(onClose, CARD_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [who]);
   const s = useGameState();
   return (
-    <div className="movein-card" role="status">
+    <div className="msg gold movein-card">
       <button className="movein-face" onClick={() => showFriend(who.id)} title={`Find ${who.name}`} aria-label={`Find ${who.name}`}>
         <img src={portraitURL(who.id)} alt="" draggable={false} />
       </button>
       <div className="movein-body">
-        <div className="find-title">🎉 {who.name} moved in!</div>
-        <div className="book-fact">{who.brings.length > 1 ? 'New rooms' : 'A new room'} for you:</div>
+        <div className="msg-title">🎉 {who.name} moved in!</div>
+        <div className="msg-text">{who.brings.length > 1 ? 'New rooms' : 'A new room'} for you:</div>
         <div className="newcomer-row">
           {who.brings.map((kind) => (
             <button

@@ -24,7 +24,7 @@ body {
   height: 100%;
 }
 
-/* the base, with the build bar under it */
+/* the base (hud.css floats over it), with the build bar (buildbar.css) under it */
 .main {
   display: flex;
   flex-direction: column;
@@ -32,60 +32,8 @@ body {
   min-height: 0;
 }
 
-/* ---------- top bar ---------- */
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: linear-gradient(180deg, #1b2432 0%, #141a24 100%);
-  border-bottom: 1px solid #2c3745;
-  box-shadow: 0 1px 0 rgba(56, 225, 255, 0.12), 0 4px 14px rgba(0, 0, 0, 0.35);
-  flex-wrap: nowrap;
-  z-index: 10;
-  min-width: 0;
-}
-
-.topbar-logo {
-  font-size: 24px;
-  filter: drop-shadow(0 0 6px rgba(56, 225, 255, 0.35));
-}
-
-.wordmark {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 2.5px;
-  line-height: 1.25;
-  color: #8fd8ea;
-  text-shadow: 0 0 8px rgba(56, 225, 255, 0.4);
-}
-
-.topbar-spacer {
-  flex: 1;
-}
-
-.basename {
-  background: #0e1319;
-  border: 1px solid #2c3745;
-  border-radius: 8px;
-  color: #e8eef5;
-  font-size: 15px;
-  font-weight: 600;
-  padding: 8px 12px;
-  min-height: 42px;
-  width: 210px;
-}
-
-.basename:focus {
-  outline: none;
-  border-color: #38e1ff;
-  box-shadow: 0 0 8px rgba(56, 225, 255, 0.25);
-}
-
 /* Touch rule: every interactive control is ≥ 42px tall (finger-friendly). */
-.btn,
-.env-select {
+.btn {
   background: #202a37;
   border: 1px solid #334153;
   border-radius: 8px;
@@ -124,76 +72,6 @@ body {
   padding: 4px 8px;
 }
 
-/* Base menu (share / photo / save / load / start over) */
-.menu-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  min-width: 240px;
-  background: #18202c;
-  border: 1px solid #38e1ff44;
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  z-index: 50;
-  animation: rise 0.12s ease-out;
-}
-
-.menu-item {
-  background: none;
-  border: none;
-  border-radius: 7px;
-  color: #e8eef5;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  min-height: 44px;
-  padding: 6px 10px;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.menu-item small {
-  color: #93a5b8;
-  font-size: 11.5px;
-  font-weight: 400;
-}
-
-.menu-item:hover:not(:disabled) {
-  background: #24303f;
-}
-
-.menu-item:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.menu-item.danger:hover {
-  background: #5a2b2b;
-}
-
-.menu-sep {
-  height: 1px;
-  background: #2c3745;
-  margin: 4px 6px;
-}
-
-.topbar .btn,
-.topbar .env-select {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
 /* ---------- canvas ---------- */
 
 .canvas-wrap {
@@ -210,70 +88,6 @@ canvas.world {
   display: block;
   cursor: grab;
 }
-
-.hint {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(12, 16, 22, 0.85);
-  border: 1px solid #38e1ff55;
-  border-radius: 10px;
-  box-shadow: 0 0 16px rgba(56, 225, 255, 0.15);
-  padding: 10px 18px;
-  font-size: 15px;
-  pointer-events: none;
-  animation: bob 2.2s ease-in-out infinite;
-}
-
-
-/* Floating camera buttons: zoom in / out / fit whole base. */
-.cam-controls {
-  position: absolute;
-  right: 14px;
-  bottom: 62px; /* above the build bar's tabs */
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  z-index: 4;
-}
-
-.cam-btn {
-  width: 46px;
-  height: 46px;
-  background: rgba(24, 32, 44, 0.9);
-  border: 1px solid #38e1ff44;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-  color: #e8eef5;
-  cursor: pointer;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.cam-btn:hover {
-  background: #2b3849;
-  border-color: #38e1ff;
-}
-
-.cam-btn:active {
-  transform: scale(0.94);
-}
-
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0);
-  }
-  50% {
-    transform: translateX(-50%) translateY(-5px);
-  }
-}
-
-
-/* Category chips: icon + short name, one tap to filter (tap again = all). */
-
 
 .size-row {
   display: flex;
@@ -603,18 +417,6 @@ canvas.world {
   padding: 0 20px;
 }
 
-.purse {
-  background: #12303d;
-  border: 1px solid #4fdcf5;
-  border-radius: 8px;
-  color: #d9fbff;
-  font-size: 18px;
-  min-width: 84px;
-  padding: 6px 14px;
-  text-align: center;
-  white-space: nowrap;
-}
-
 .purse-in {
   display: inline-block;
 }
@@ -628,7 +430,6 @@ canvas.world {
     transform: scale(1.25) translateY(-2px);
   }
 }
-
 
 @keyframes nudge {
   25% {
@@ -656,7 +457,7 @@ canvas.world {
   font-size: 13px;
 }
 
-/* ---------- phone layout: catalog becomes a bottom sheet ---------- */
+/* ---------- phones ---------- */
 
 @media (max-width: 760px) {
   .env-modal {
@@ -671,83 +472,11 @@ canvas.world {
     height: 84px;
   }
 
-  .purse {
-    flex: 0 0 auto;
-    padding: 9px 14px;
-  }
-
-  .wordmark {
-    display: none;
-  }
-
-  /* Phones: two rows (name + world, then the buttons) instead of clipping. */
-  .topbar {
-    gap: 6px;
-    padding: 6px 8px;
-    flex-wrap: wrap;
-  }
-
-  .topbar-spacer {
-    flex-basis: 100%;
-    height: 0;
-  }
-
-  .topbar .btn,
-  .topbar .menu-wrap {
-    flex: 1 1 0;
-    padding: 6px 4px;
-  }
-
-  .topbar .menu-wrap {
-    padding: 0;
-  }
-
-  .menu-wrap > .btn {
-    width: 100%;
-  }
-
-  .basename {
-    width: auto;
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .topbar .env-select {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .btn-label {
-    display: none;
-  }
-
-  .cam-controls {
-    top: 10px;
-    bottom: auto;
-    right: 8px;
-  }
-
-  .cam-btn {
-    width: 42px;
-    height: 42px;
-    font-size: 20px;
-  }
-
-  /* Cards scroll sideways under the canvas — swipe the shelf, drag up to place. */
-
-  /* Bottom sheet scrolls sideways; vertical pulls (up to the canvas) drag. */
-
   .inspector {
     left: 8px;
     right: 8px;
     bottom: 54px;
     width: auto;
-  }
-
-  .hint {
-    font-size: 13px;
-    width: max-content;
-    max-width: calc(100% - 120px);
   }
 }
 
@@ -831,58 +560,6 @@ canvas.world {
   color: #7fc95c;
 }
 
-.challenge-toast {
-  position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: linear-gradient(180deg, #2a3547, #1b2432);
-  border: 1px solid #ffd166;
-  color: #e8eef5;
-  border-radius: 999px;
-  padding: 10px 22px;
-  font-size: 14px;
-  z-index: 60;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 209, 102, 0.25);
-  cursor: pointer;
-  animation: toast-pop 0.35s ease-out;
-}
-
-@keyframes toast-pop {
-  from {
-    transform: translateX(-50%) translateY(-16px) scale(0.9);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(-50%) translateY(0) scale(1);
-    opacity: 1;
-  }
-}
-
-/* auto-connect toast: sits below the challenge toast slot */
-.dig-toast {
-  top: 112px;
-  border-color: #38e1ff;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(56, 225, 255, 0.25);
-  cursor: default;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  white-space: nowrap;
-}
-.dig-undo {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #e8eef5;
-  border-radius: 999px;
-  padding: 4px 12px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.dig-undo:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
 .inspector-stranded {
   display: flex;
   align-items: center;
@@ -942,8 +619,7 @@ canvas.world {
   background: rgba(245, 197, 66, 0.08);
 }
 
-.book-card img,
-.find-card img {
+.book-card img {
   width: 56px;
   height: 56px;
   flex: none;
@@ -966,113 +642,7 @@ canvas.world {
   margin-top: 3px;
 }
 
-.find-card {
-  position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2900;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: min(420px, 94vw);
-  box-sizing: border-box;
-  padding: 12px 14px;
-  background: linear-gradient(180deg, #33291a, #1f1a14);
-  border: 2px solid #f5c542;
-  border-radius: 14px;
-  color: #f6ecd6;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 26px rgba(245, 197, 66, 0.3);
-  animation: toast-pop 0.35s ease-out;
-}
-
-/* stack, don't pile up: messages queue below the find card */
-.app:has(.find-card) .challenge-toast {
-  top: 200px;
-}
-.app:has(.find-card) .dig-toast {
-  top: 252px;
-}
-
-.find-card img {
-  width: 72px;
-  height: 72px;
-}
-
-.find-title {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.find-card .book-fact {
-  color: #dccfb2;
-}
-
-.find-body {
-  flex: 1;
-}
-
-.find-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cam-btn.active {
-  background: #1f4f5c;
-  border-color: #38e1ff;
-  box-shadow: 0 0 12px rgba(56, 225, 255, 0.35);
-}
-
 /* --- visitors & events --- */
-.news-chips {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.canvas-wrap:has(.wish-bar) .news-chips {
-  top: 108px;
-}
-
-.news-chip {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  color: #2a2115;
-  background: linear-gradient(180deg, #ffe08a, #ffc94d);
-  border: 2px solid #fff3cf;
-  border-radius: 999px;
-  padding: 9px 16px;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-  animation: toast-pop-left 0.35s ease-out;
-}
-.news-chip:hover {
-  filter: brightness(1.06);
-}
-.news-meteors {
-  color: #eef4ff;
-  background: linear-gradient(180deg, #4a4fa8, #2c2f73);
-  border-color: #a9b4ff;
-}
-
-@keyframes toast-pop-left {
-  from {
-    transform: translateX(-24px);
-    opacity: 0;
-  }
-}
-
-.find-emoji {
-  font-size: 46px;
-  line-height: 1;
-}
 
 .report-card {
   position: relative;
@@ -1190,18 +760,6 @@ canvas.world {
 }
 
 @media (max-width: 760px) {
-  .news-chips {
-    top: 10px;
-    left: 8px;
-    right: 62px;
-  }
-  .canvas-wrap:has(.wish-bar) .news-chips {
-    top: 82px;
-  }
-  .news-chip {
-    font-size: 13px;
-    padding: 8px 13px;
-  }
   .report-card {
     padding: 18px 16px;
   }
@@ -1212,37 +770,10 @@ canvas.world {
     grid-column: 1 / -1;
     margin-top: -4px;
   }
-  /* one card at a time: the gift card already says "tap inside a room" */
-  .app:has(.find-card) .news-chips {
-    display: none;
-  }
-  /* the room panel fills a phone's view: nothing on top of its buttons */
-  .canvas-wrap:has(.inspector) .cam-controls,
-  .canvas-wrap:has(.inspector) .news-chips,
-  .canvas-wrap:has(.news-chip) .hint {
-    display: none;
-  }
-  /* just above the build bar, where the thumb goes next */
-  .hint {
-    top: auto;
-    bottom: 60px;
-    left: 10px;
-    right: 10px;
-    width: auto;
-    max-width: none;
-    text-align: center;
-    transform: none;
-    animation: none;
-    padding: 9px 14px;
-  }
 }
 
 /* --- newcomers (Adventure) --- */
 .wish-bar {
-  position: absolute;
-  left: 14px;
-  top: 14px;
-  z-index: 4;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1495,26 +1026,6 @@ canvas.world {
   color: #2a2115;
   background: linear-gradient(180deg, #ffe08a, #ffc94d);
 }
-
-.movein-card {
-  position: absolute;
-  bottom: 60px; /* the hatch, where it's all happening, stays in view */
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: min(500px, calc(100% - 20px));
-  box-sizing: border-box;
-  padding: 14px 16px;
-  background: linear-gradient(180deg, #33291a, #1f1a14);
-  border: 2px solid #f5c542;
-  border-radius: 16px;
-  color: #f6ecd6;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 30px rgba(245, 197, 66, 0.45);
-  animation: toast-pop 0.35s ease-out;
-}
 .movein-face,
 .movein-room {
   padding: 0;
@@ -1539,11 +1050,6 @@ canvas.world {
   flex: 0 1 50%;
   background: rgba(255, 255, 255, 0.07);
   border-radius: 10px;
-}
-/* someone moving in is the news: other cards wait underneath */
-.app:has(.movein-card) .find-card,
-.app:has(.movein-card) .dig-toast {
-  display: none;
 }
 .book-tabs {
   display: flex;
@@ -1581,8 +1087,6 @@ canvas.world {
     display: none;
   }
   .wish-bar {
-    left: 8px;
-    top: 8px;
     gap: 6px;
     padding: 5px 8px 5px 5px;
   }
@@ -1649,45 +1153,14 @@ canvas.world {
   .newcomer-go {
     padding: 11px 4px;
   }
-  .movein-card {
-    bottom: 54px;
-    gap: 10px;
-    padding: 10px;
-  }
   .movein-face img {
     width: 64px;
     height: 64px;
   }
 }
-/* the book opens inside the top bar: its close button isn't a toolbar button */
-.topbar .challenge-head .btn {
-  flex: none;
-  padding: 6px 14px;
-}
 
 /* a phone on its side: every bit of height goes to the base */
 @media (max-height: 520px) {
-  .topbar {
-    flex-wrap: nowrap;
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
-  .topbar-spacer {
-    flex: 1;
-  }
-  .topbar .btn,
-  .topbar .menu-wrap {
-    flex: none;
-  }
-  .btn-label {
-    display: none;
-  }
-  .cam-controls {
-    top: 8px;
-    bottom: auto;
-    right: 8px;
-    flex-direction: row;
-  }
   /* a room's panel: a column down the left, over the tabs, never off the top */
   .inspector {
     left: 8px;
@@ -1710,18 +1183,5 @@ canvas.world {
 @media (max-height: 640px) {
   .canvas-wrap:has(.inspector) .wish-bar {
     display: none;
-  }
-}
-
-/* tablets: Creative's top bar has the most buttons, and all of them must fit */
-@media (min-width: 761px) and (max-width: 1100px) {
-  .wordmark,
-  .topbar .btn-label {
-    display: none;
-  }
-  .topbar .env-select,
-  .basename {
-    flex: 0 1 200px;
-    min-width: 80px;
   }
 }

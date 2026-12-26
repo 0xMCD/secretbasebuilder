@@ -472,11 +472,16 @@ tested); residents only report "picked up" and "delivered" to it.
   the bar. *The base now gets 76% of the screen on a computer (was 69%) and 66%
   on a phone (was 38%); the rest of the way to 80% is the top bar, U2. Any room
   takes at most three taps. Checked on six screen sizes, touch and mouse.*
-- [ ] **U2 Quiet screen** — top corners only: gems + wishes left; undo,
-  book, menu right. Everything else (name, place, labels, sound, share, files,
-  switch mode) in one menu. One message at a time, always in the same spot.
-  Drop the + and − buttons and move zoom mode into the menu; keep ⤢.
-  *Done when: the base gets 80% of the screen on a computer and a phone.*
+- [x] **U2 Quiet screen** — the top bar is gone; the base fills the window.
+  Top left: gems and wishes. Top right: undo, book, menu (`ui/Hud.tsx`). Redo
+  turns up only right after an undo. Name, place, sound, room names, zoom mode,
+  share, photo, files, the other mode and start over are in one menu
+  (`ui/Menu.tsx`). Challenges are a page in the book. The + and − buttons are
+  gone (pinch, or the + and − keys); ⤢ stays. All pop-ups share one queue and
+  one spot (`ui/messages.tsx`). Building no longer opens the new room's panel in
+  Creative either (tap the room for it); on a phone the leftover click used to
+  land on its size buttons. *The base gets 84% of a computer screen (was
+  69% before U1) and 82% of a phone (was 38%).*
 - [ ] **U3 Guide** — a spy guide with big words, a spotlight and a
   pointing hand. Teaches by doing: gems → kitchen → place it → grab the pile →
   pick a newcomer → grant a wish. Later lessons turn up the first time they

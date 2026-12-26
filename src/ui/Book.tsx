@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getEnvironment } from '../core/catalog';
 import { TREASURES, getTreasure, livesIn, type TreasureDef, type TreasureLayer } from '../core/treasures';
 import { onFind } from '../input/digging';
 import { treasureURL } from '../render/procedural/treasures';
 import { useGameState } from './hooks';
+import { CHALLENGES } from '../core/challenges';
+import { ChallengesPage } from './Challenges';
+import { Card, dismiss, RANK, say } from './messages';
 import { FriendsPage } from './Newcomers';
 
 const LAYER_INFO: Record<TreasureLayer, [title: string, hint: string]> = {
@@ -13,81 +16,73 @@ const LAYER_INFO: Record<TreasureLayer, [title: string, hint: string]> = {
 };
 const FIND_MS = 8000;
 
-let openFromOutside: (() => void) | null = null;
-/** Opens the Base-o-pedia from anywhere (museum inspector, find card). */
-export function openBook(): void {
-  openFromOutside?.();
+type Page = 'treasures' | 'friends' | 'challenges';
+
+let openFromOutside: ((page: Page) => void) | null = null;
+/** Opens the Base-o-pedia from anywhere (museum inspector, messages). */
+export function openBook(page: Page = 'treasures'): void {
+  openFromOutside?.(page);
 }
 
 /**
- * Base-o-pedia: 📖 button with a found count, the collection book (silhouettes
- * and a where-to-look hint until you find something, then a true fact), and
- * the "You dug up…" card.
+ * Base-o-pedia: the 📖 button, the collection book (silhouettes and a
+ * where-to-look hint until you find something, then a true fact), and the
+ * "You dug up…" message. Friends (Adventure) and challenges (Creative) have
+ * their own pages in it.
  */
 export function BookButton() {
-  const { treasures } = useGameState();
-  const [open, setOpen] = useState(false);
-  const [finds, setFinds] = useState<string[]>([]);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-
+  const [page, setPage] = useState<Page | null>(null);
   useEffect(() => {
-    openFromOutside = () => setOpen(true);
+    openFromOutside = setPage;
     const off = onFind((ids) => {
-      setFinds(ids);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setFinds([]), FIND_MS);
-    });
-    return () => {
-      openFromOutside = null;
-      off();
-      clearTimeout(timer.current);
-    };
-  }, []);
-
-  const first = finds.length > 0 ? getTreasure(finds[0]) : undefined;
-  return (
-    <>
-      <button className="btn" onClick={() => setOpen(true)} title="Base-o-pedia: treasures you've dug up">
-        📖<span className="btn-label"> Book</span>
-        {treasures.length > 0 ? ` ${treasures.length}/${TREASURES.length}` : ''}
-      </button>
-      {first && !open && (
-        <div className="find-card" role="status">
-          <img src={treasureURL(first.id)} alt="" />
-          <div className="find-body">
-            <div className="find-title">
-              {finds.length === 1
-                ? `You dug up: ${first.name}!`
-                : `You dug up ${finds.length} treasures!`}
-            </div>
-            <div className="book-fact">
-              {finds.length === 1 ? first.fact : finds.map((id) => getTreasure(id)?.name).join(', ')}
-            </div>
-          </div>
-          <div className="find-actions">
+      const first = getTreasure(ids[0]);
+      if (!first) return;
+      say({
+        id: 'find',
+        rank: RANK.find,
+        ms: FIND_MS,
+        body: (
+          <Card
+            gold
+            onTap={() => dismiss('find')}
+            picture={<img src={treasureURL(first.id)} alt="" />}
+            title={ids.length === 1 ? `You dug up: ${first.name}!` : `You dug up ${ids.length} treasures!`}
+            text={ids.length === 1 ? first.fact : ids.map((id) => getTreasure(id)?.name).join(', ')}
+          >
             <button
               className="btn"
               onClick={() => {
-                setFinds([]);
-                setOpen(true);
+                dismiss('find');
+                openBook();
               }}
             >
               📖 Book
             </button>
-            <button className="btn" onClick={() => setFinds([])}>
+            <button className="btn msg-ok">
               OK
             </button>
-          </div>
-        </div>
-      )}
-      {open && <Book onClose={() => setOpen(false)} />}
+          </Card>
+        ),
+      });
+    });
+    return () => {
+      openFromOutside = null;
+      off();
+    };
+  }, []);
+
+  return (
+    <>
+      <button className="hud-btn" onClick={() => setPage('treasures')} title="Base-o-pedia: everything you've found" aria-label="Book">
+        📖
+      </button>
+      {page && <Book page={page} setPage={setPage} onClose={() => setPage(null)} />}
     </>
   );
 }
 
-function Book({ onClose }: { onClose: () => void }) {
-  const { treasures, environmentId, mode, friends } = useGameState();
-  const [page, setPage] = useState<'treasures' | 'friends'>('treasures');
+function Book({ page, setPage, onClose }: { page: Page; setPage: (p: Page) => void; onClose: () => void }) {
+  const { treasures, environmentId, mode, friends, completedChallenges } = useGameState();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -99,32 +94,36 @@ function Book({ onClose }: { onClose: () => void }) {
       ? `Buried ${LAYER_INFO[t.layer][1]}.`
       : `Only found at the ${getEnvironment(t.environment!)!.name}.`;
 
+  const tab = (id: Page, name: string) => (
+    <button className={page === id ? 'btn active' : 'btn'} role="tab" aria-selected={page === id} onClick={() => setPage(id)}>
+      {name}
+    </button>
+  );
+
   return (
     <div className="confirm-backdrop" onClick={onClose}>
       <div className="challenge-panel" role="dialog" aria-label="Base-o-pedia" onClick={(e) => e.stopPropagation()}>
         <div className="challenge-head">
           <div className="confirm-title">
-            📖 Base-o-pedia{page === 'treasures' && ` · ${treasures.length} of ${TREASURES.length} found`}
+            📖 Base-o-pedia
           </div>
           <button className="btn" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
-        {mode === 'adventure' && (
-          <div className="book-tabs" role="tablist">
-            <button className={page === 'treasures' ? 'btn active' : 'btn'} role="tab" aria-selected={page === 'treasures'} onClick={() => setPage('treasures')}>
-              🏺 Treasures
-            </button>
-            <button className={page === 'friends' ? 'btn active' : 'btn'} role="tab" aria-selected={page === 'friends'} onClick={() => setPage('friends')}>
-              👋 Friends{friends.length > 0 && ` · ${friends.length}`}
-            </button>
-          </div>
-        )}
+        <div className="book-tabs" role="tablist">
+          {tab('treasures', `🏺 Treasures · ${treasures.length}/${TREASURES.length}`)}
+          {mode === 'adventure'
+            ? tab('friends', `👋 Friends${friends.length > 0 ? ` · ${friends.length}` : ''}`)
+            : tab('challenges', `🎯 Challenges · ${completedChallenges.length}/${CHALLENGES.length}`)}
+        </div>
         {page === 'friends' && friends.length === 0 && (
           <p className="confirm-text">Nobody has moved in yet. Build what someone at the hatch wishes for!</p>
         )}
         {page === 'friends' && friends.length > 0 && <p className="confirm-text">Everyone who lives here. Tap a friend to find them!</p>}
-        {page === 'friends' ? <FriendsPage onClose={onClose} /> : (
+        {page === 'friends' && <FriendsPage onClose={onClose} />}
+        {page === 'challenges' && <ChallengesPage />}
+        {page === 'treasures' && (
         <>
         <p className="confirm-text">
           Look for glints in the dirt. Tap one three times to dig it up, or build a room right on top.

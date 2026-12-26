@@ -262,6 +262,13 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
     requestRedraw();
   };
 
+  // After a touch the browser also sends a click, aimed at whatever is under the
+  // finger by then. A tap here can open a room's panel right there,
+  // and the click would press one of its buttons. Nothing here needs clicks.
+  const noClick = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault();
+  };
+  canvas.addEventListener('touchend', noClick, { passive: false });
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
@@ -271,6 +278,7 @@ export function attachPointerController(canvas: HTMLCanvasElement): () => void {
   canvas.style.touchAction = 'none'; // we own all gestures
 
   return () => {
+    canvas.removeEventListener('touchend', noClick);
     canvas.removeEventListener('pointerdown', onDown);
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerup', onUp);

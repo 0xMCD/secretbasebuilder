@@ -104,7 +104,7 @@ export function Inspector() {
                 ? '🏺 The cases are full. Time for a bigger museum!'
                 : `🏺 ${treasures.length} of ${TREASURES.length} treasures found`}
           </span>
-          <button className="btn" onClick={openBook}>
+          <button className="btn" onClick={() => openBook()}>
             📖 Book
           </button>
         </div>
